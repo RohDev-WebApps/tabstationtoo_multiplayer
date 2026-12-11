@@ -8,8 +8,9 @@
 // wasm memory, indexed by host address: the stores of generated code, the interpreters' stores (vtlb.cpp,
 // IopMem.cpp) and the DMA channels' writes. A block keeps the non-zero generation its page had when its code was
 // last compared; on entry it compares its code again only when the page's generation differs, and then gives the
-// page a new generation. Every vsync also zeroes the generations of the pages that hold code, a safety net for a
-// writer that is not tracked.
+// page a new generation. The safety net for a writer that is not tracked: the generations of all the pages that
+// hold code are zeroed when the game invalidates the EE's instruction cache (FlushCache, R5900OpcodeImpl.cpp), as
+// it must after writing code, and every vsync with g_vsync_recheck.
 
 #pragma once
 
@@ -42,8 +43,17 @@ namespace CodeWrites
 	u32 Current(u32 page);
 	// Records that a JIT compiled code from this host page (for NoteAll()).
 	void AddCodePage(u32 page);
-	// Zeroes the generations of all the pages that hold code (every vsync).
+	// Zeroes the generations of all the pages that hold code.
 	void NoteAll();
+
+	// NoteAll() every vsync, as before the tracking was checked complete (-eejit-vsync-recheck 1, the page's
+	// ?coderecheck=1). Off: about 9,000 code compares a vsync in SVR 2011.
+	extern bool g_vsync_recheck;
+	// Tests (-codewrites-check 1): every vsync, reports code pages whose bytes changed without a tracked write, and
+	// zeroes their generations.
+	extern bool g_check;
+	// At each vsync (Counters.cpp): the two above.
+	void Vsync();
 	// The address of the generation counter, for generated code.
 	u32* Counter();
 

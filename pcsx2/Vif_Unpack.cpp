@@ -451,6 +451,93 @@ static void setMasks(const vifStruct& vif, const VIFregisters& v)
 // a crap?  Really? :p
 //
 
+#ifdef ARCH_WASM
+// The unpack loop below with its unpack function known at compile time: on wasm the function table call for every
+// quadword (call_indirect) was most of an unpack's cost. Same loop, same writes; one instance per VIFfuncTable entry.
+template <int idx, typename Unpack>
+static __fi void UnpackQuadwords(const u8* data, uint vSize, int skipSize, bool isFill, Unpack unpack)
+{
+	vifStruct& vif = MTVU_VifX;
+	VIFregisters& vifRegs = MTVU_VifXRegs;
+	do
+	{
+		unpack(getVUptr(idx, vif.tag.addr), data);
+
+		vif.tag.addr += 16;
+		--vifRegs.num;
+		++vif.cl;
+
+		if (isFill)
+		{
+			if (vif.cl <= vifRegs.cycle.cl)
+				data += vSize;
+			else if (vif.cl == vifRegs.cycle.wl)
+				vif.cl = 0;
+		}
+		else
+		{
+			data += vSize;
+
+			if (vif.cl >= vifRegs.cycle.wl)
+			{
+				vif.tag.addr += skipSize;
+				vif.cl = 0;
+			}
+		}
+	} while (vifRegs.num);
+}
+
+template <class T>
+static __fi void CallUnpack(void (*unpack)(u32*, const T*), u8* dest, const u8* src)
+{
+	unpack(reinterpret_cast<u32*>(dest), reinterpret_cast<const T*>(src));
+}
+
+using DirectUnpackLoop = void (*)(const u8* data, uint vSize, int skipSize, bool isFill);
+
+template <int idx, uint mode>
+struct DirectUnpackLoops
+{
+	template <auto Unpack>
+	static void Loop(const u8* data, uint vSize, int skipSize, bool isFill)
+	{
+		UnpackQuadwords<idx>(data, vSize, skipSize, isFill, [](u8* dest, const u8* src) { CallUnpack(Unpack, dest, src); });
+	}
+
+	// In VIFfuncTable's order (UnpackModeSet); null where it has UNPACK_INVALID.
+#define DIRECT_SET(vt, usn, doMask) \
+	Loop<UNPACK_##vt<idx, mode, doMask, u32>>, Loop<UNPACK_##vt<idx, mode, doMask, usn##16>>, \
+		Loop<UNPACK_##vt<idx, mode, doMask, usn##8>>
+#define DIRECT_MASK_SET(usn, doMask) \
+	DIRECT_SET(S, usn, doMask), nullptr, DIRECT_SET(V2, usn, doMask), nullptr, DIRECT_SET(V4, usn, doMask), nullptr, \
+		DIRECT_SET(V4, usn, doMask), Loop<UNPACK_V4_5<idx, doMask>>
+	static constexpr DirectUnpackLoop table[4 * 4 * 2 * 2] = {
+		DIRECT_MASK_SET(s, 0), DIRECT_MASK_SET(s, 1), DIRECT_MASK_SET(u, 0), DIRECT_MASK_SET(u, 1)};
+#undef DIRECT_MASK_SET
+#undef DIRECT_SET
+};
+
+bool g_vif_unpack_check = false;
+std::atomic<u64> g_vif_unpack_checked{0}, g_vif_unpack_mismatches{0};
+static thread_local bool s_unpack_generic = false; // g_vif_unpack_check: the call that runs the loop below
+
+template <int idx>
+static DirectUnpackLoop GetDirectUnpackLoop(uint mode, uint index)
+{
+	switch (mode)
+	{
+		case 0:
+			return DirectUnpackLoops<idx, 0>::table[index];
+		case 1:
+			return DirectUnpackLoops<idx, 1>::table[index];
+		case 2:
+			return DirectUnpackLoops<idx, 2>::table[index];
+		default:
+			return DirectUnpackLoops<idx, 3>::table[index];
+	}
+}
+#endif
+
 // size - size of the packet fragment incoming from DMAC.
 template <int idx, bool doMode, bool isFill>
 __ri void _nVifUnpackLoop(const u8* data)
@@ -502,6 +589,40 @@ __ri void _nVifUnpackLoop(const u8* data)
 		}
 		vif.cl = num % wl;
 		vifRegs.num = 0;
+		return;
+	}
+
+	if (const DirectUnpackLoop loop = GetDirectUnpackLoop<idx>(doMode ? vifRegs.mode : 0, (usn * 2 * 16) + upkNum);
+		loop && !s_unpack_generic)
+	{
+		if (!g_vif_unpack_check)
+		{
+			loop(data, vSize, skipSize, isFill);
+			return;
+		}
+		u8* const mem = vuRegs[idx].Mem;
+		const size_t mem_size = idx ? 0x4000 : 0x1000;
+		std::vector<u8> mem_before(mem, mem + mem_size), vif_before(sizeof(vif)), regs_before(sizeof(vifRegs));
+		std::memcpy(vif_before.data(), &vif, sizeof(vif));
+		std::memcpy(regs_before.data(), &vifRegs, sizeof(vifRegs));
+		s_unpack_generic = true;
+		_nVifUnpackLoop<idx, doMode, isFill>(data);
+		s_unpack_generic = false;
+		std::vector<u8> mem_generic(mem, mem + mem_size), vif_generic(sizeof(vif)), regs_generic(sizeof(vifRegs));
+		std::memcpy(vif_generic.data(), &vif, sizeof(vif));
+		std::memcpy(regs_generic.data(), &vifRegs, sizeof(vifRegs));
+		std::memcpy(mem, mem_before.data(), mem_size);
+		std::memcpy(&vif, vif_before.data(), sizeof(vif));
+		std::memcpy(&vifRegs, regs_before.data(), sizeof(vifRegs));
+		loop(data, vSize, skipSize, isFill);
+		g_vif_unpack_checked++;
+		if (std::memcmp(mem, mem_generic.data(), mem_size) != 0 || std::memcmp(&vif, vif_generic.data(), sizeof(vif)) != 0 ||
+			std::memcmp(&vifRegs, regs_generic.data(), sizeof(vifRegs)) != 0)
+		{
+			if (g_vif_unpack_mismatches++ < 20)
+				Console.Error("VIF%d unpack check: cmd %02x usn %d mode %u cl %u wl %u differs", idx, vif.cmd, usn,
+					vifRegs.mode, vifRegs.cycle.cl, vifRegs.cycle.wl);
+		}
 		return;
 	}
 #endif

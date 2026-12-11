@@ -13,6 +13,7 @@
 #include "common/Pcsx2Defs.h"
 #include "common/SettingsWrapper.h"
 #include "common/SmallString.h"
+#include "common/Threading.h"
 #include "common/Timer.h"
 
 #include "SoundTouch.h"
@@ -56,6 +57,9 @@ AudioStream::AudioStream(u32 sample_rate, const AudioStreamParameters& parameter
 
 AudioStream::~AudioStream()
 {
+#ifdef __EMSCRIPTEN__
+	StopStretchThread();
+#endif
 	DestroyBuffer();
 }
 
@@ -437,6 +441,9 @@ void AudioStream::AllocateBuffer()
 
 	m_buffer = std::make_unique<float[]>(m_buffer_size * m_internal_channels);
 	m_staging_buffer = std::make_unique<float[]>(CHUNK_SIZE * m_internal_channels);
+#ifdef __EMSCRIPTEN__
+	m_stretch_output = std::make_unique<float[]>(CHUNK_SIZE * m_internal_channels);
+#endif
 
 	if (IsExpansionEnabled())
 		m_expand_buffer = std::make_unique<float[]>(m_parameters.expand_block_size * NUM_INPUT_CHANNELS);
@@ -459,6 +466,9 @@ void AudioStream::DestroyBuffer()
 
 void AudioStream::EmptyBuffer()
 {
+#ifdef __EMSCRIPTEN__
+	DrainStretchThread();
+#endif
 	if (IsExpansionEnabled())
 	{
 		m_expander->Flush();
@@ -479,6 +489,7 @@ void AudioStream::EmptyBuffer()
 #ifdef __EMSCRIPTEN__
 void AudioStream::SetTargetBufferMS(u32 buffer_ms)
 {
+	DrainStretchThread();
 	// The sizes AllocateBuffer() gives a stream of that BufferMS, within this one's buffer.
 	const u32 multiplier = IsStretchEnabled() ? 16 : 1;
 	m_target_buffer_size = std::min(GetAlignedBufferSize((m_sample_rate * buffer_ms) / 1000u), m_buffer_size);
@@ -490,6 +501,9 @@ void AudioStream::SetTargetBufferMS(u32 buffer_ms)
 
 void AudioStream::SetNominalRate(float tempo)
 {
+#ifdef __EMSCRIPTEN__
+	DrainStretchThread();
+#endif
 	m_nominal_rate = tempo;
 }
 
@@ -497,6 +511,9 @@ void AudioStream::UpdateTargetTempo(float tempo)
 {
 	if (!IsStretchEnabled())
 		return;
+#ifdef __EMSCRIPTEN__
+	DrainStretchThread();
+#endif
 
 	// undo sqrt()
 	if (tempo)
@@ -522,6 +539,9 @@ void AudioStream::SetStretchEnabled(bool enabled)
 	if (!paused)
 		SetPaused(true);
 
+#ifdef __EMSCRIPTEN__
+	StopStretchThread();
+#endif
 	DestroyBuffer();
 	StretchDestroy();
 	m_stretch_enabled = enabled;
@@ -611,6 +631,90 @@ void AudioStream::WriteChunk(const SampleType* chunk)
 		return;
 	}
 
+#ifdef __EMSCRIPTEN__
+	QueueStretchChunk(chunk);
+#else
+	ProcessChunk(chunk);
+#endif
+}
+
+#ifdef __EMSCRIPTEN__
+// Time-stretching (SoundTouch) cost the thread that produces the audio, the EE thread, about 1.4 % in GTA San Andreas:
+// it now only copies each chunk into a queue, and a thread of its own stretches them, woken every few chunks. Anything
+// that changes the stretcher's state first waits for the queue to empty (DrainStretchThread()).
+void AudioStream::QueueStretchChunk(const SampleType* chunk)
+{
+	static constexpr u32 chunk_floats = CHUNK_SIZE * NUM_INPUT_CHANNELS;
+	if (!m_stretch_thread.joinable())
+	{
+		m_stretch_queue = std::make_unique<SampleType[]>(STRETCH_QUEUE_CHUNKS * chunk_floats);
+		m_stretch_quit.store(false, std::memory_order_relaxed);
+		m_stretch_thread = std::thread(&AudioStream::StretchThreadMain, this);
+	}
+	const u32 head = m_stretch_head.load(std::memory_order_relaxed);
+	for (u32 tail = m_stretch_tail.load(std::memory_order_acquire); head - tail >= STRETCH_QUEUE_CHUNKS;
+		tail = m_stretch_tail.load(std::memory_order_acquire))
+	{
+		WakeStretchThread();
+		m_stretch_tail.wait(tail, std::memory_order_acquire);
+	}
+	std::memcpy(&m_stretch_queue[(head % STRETCH_QUEUE_CHUNKS) * chunk_floats], chunk, chunk_floats * sizeof(SampleType));
+	m_stretch_head.store(head + 1, std::memory_order_release);
+	if ((head + 1) % STRETCH_WAKE_CHUNKS == 0)
+		WakeStretchThread();
+}
+
+void AudioStream::WakeStretchThread()
+{
+	m_stretch_wake.fetch_add(1, std::memory_order_release);
+	m_stretch_wake.notify_one();
+}
+
+void AudioStream::StretchThreadMain()
+{
+	Threading::SetNameOfCurrentThread("Audio Stretch");
+	static constexpr u32 chunk_floats = CHUNK_SIZE * NUM_INPUT_CHANNELS;
+	for (;;)
+	{
+		const u32 wake = m_stretch_wake.load(std::memory_order_acquire);
+		const u32 tail = m_stretch_tail.load(std::memory_order_relaxed);
+		if (tail == m_stretch_head.load(std::memory_order_acquire))
+		{
+			if (m_stretch_quit.load(std::memory_order_acquire))
+				return;
+			m_stretch_wake.wait(wake, std::memory_order_acquire);
+			continue;
+		}
+		ProcessChunk(&m_stretch_queue[(tail % STRETCH_QUEUE_CHUNKS) * chunk_floats]);
+		m_stretch_tail.store(tail + 1, std::memory_order_release);
+		m_stretch_tail.notify_all();
+	}
+}
+
+// The writer's thread: returns once the stretch thread has done every queued chunk (it is then idle).
+void AudioStream::DrainStretchThread()
+{
+	if (!m_stretch_thread.joinable())
+		return;
+	const u32 head = m_stretch_head.load(std::memory_order_relaxed);
+	WakeStretchThread();
+	for (u32 tail = m_stretch_tail.load(std::memory_order_acquire); tail != head;
+		tail = m_stretch_tail.load(std::memory_order_acquire))
+		m_stretch_tail.wait(tail, std::memory_order_acquire);
+}
+
+void AudioStream::StopStretchThread()
+{
+	if (!m_stretch_thread.joinable())
+		return;
+	m_stretch_quit.store(true, std::memory_order_release);
+	WakeStretchThread();
+	m_stretch_thread.join(); // after the chunks still queued
+}
+#endif
+
+void AudioStream::ProcessChunk(const SampleType* chunk)
+{
 	if (IsExpansionEnabled())
 	{
 		// StretchWriteBlock() overwrites the staging buffer on output, so we need to copy into the expand buffer first.
@@ -679,10 +783,15 @@ void AudioStream::StretchWriteBlock(const float* block)
 	{
 		m_soundtouch->putSamples(block, CHUNK_SIZE);
 
+#ifdef __EMSCRIPTEN__
+		float* const output = m_stretch_output.get(); // on the stretch thread, while the writer fills m_staging_buffer
+#else
+		float* const output = m_staging_buffer.get();
+#endif
 		u32 tempProgress;
-		while (tempProgress = m_soundtouch->receiveSamples(m_staging_buffer.get(), CHUNK_SIZE), tempProgress != 0)
+		while (tempProgress = m_soundtouch->receiveSamples(output, CHUNK_SIZE), tempProgress != 0)
 		{
-			InternalWriteFrames(m_staging_buffer.get(), tempProgress);
+			InternalWriteFrames(output, tempProgress);
 		}
 
 		if (IsStretchEnabled())

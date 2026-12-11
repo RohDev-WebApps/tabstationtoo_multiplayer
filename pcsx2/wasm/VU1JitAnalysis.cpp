@@ -394,6 +394,16 @@ namespace VU1Jit
 
 	Refusal DeriveSignature(const VURegs& vu, Signature* out)
 	{
+		// Every pipeline empty and both rings consistent, as at most program starts: the clean signature the checks
+		// below would build.
+		if (vu.fmaccount == 0 && vu.ialucount == 0 && !vu.fdiv.enable && !vu.efu.enable && vu.VIBackupCycles == 0 &&
+			vu.fmacreadpos <= 3 && vu.fmacreadpos == vu.fmacwritepos && vu.ialureadpos <= 3 &&
+			vu.ialureadpos == vu.ialuwritepos)
+		{
+			*out = {};
+			return Refusal::None;
+		}
+
 		Signature s = {};
 
 		// FMAC: fmac[], fmacreadpos, fmacwritepos, fmaccount (VUops.cpp:37-72, 210-243, 317-349).

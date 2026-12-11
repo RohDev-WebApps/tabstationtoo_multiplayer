@@ -534,6 +534,9 @@ bool iopMemSafeWriteBytes(u32 mem, const void* src, u32 size)
 
 		const u32 remaining_in_page = std::min(0x1000 - (mem & 0xfff), static_cast<u32>(sptr_end - sptr));
 		std::memcpy(dst, sptr, remaining_in_page);
+#ifdef ARCH_WASM
+		CodeWrites::Note(dst, remaining_in_page); // byte patches on the IOP (Patch.cpp)
+#endif
 		sptr += remaining_in_page;
 		mem += remaining_in_page;
 	}

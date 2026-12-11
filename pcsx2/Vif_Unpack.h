@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include <atomic>
+
 struct vifStruct;
 
 typedef void (*UNPACKFUNCTYPE)(void* dest, const void* src);
@@ -25,6 +27,13 @@ alignas(16) extern const UNPACKFUNCTYPE VIFfuncTable[2][4][(4 * 4 * 2 * 2)];
 
 _vifT extern int  nVifUnpack (const u8* data);
 extern void resetNewVif(int idx);
+
+#ifdef ARCH_WASM
+// Tests (-vif-unpack-check): every unpack also runs the loop that calls its function through VIFfuncTable, and the
+// two must leave the same VU memory and VIF state (Vif_Unpack.cpp).
+extern bool g_vif_unpack_check;
+extern std::atomic<u64> g_vif_unpack_checked, g_vif_unpack_mismatches;
+#endif
 
 template< int idx >
 extern void vifUnpackSetup(const u32* data);

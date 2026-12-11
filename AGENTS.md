@@ -141,7 +141,8 @@ bring any new engineering guidance over here.
 - The page is cross-origin isolated and makes no requests to other origins: self-host every
   asset. The one exception, allowed by the owner for the disc library (`pcsx2-wasm/web/library/`):
   disc art fetched by serial from the ps2-covers collection on
-  GitHub. Fonts
+  GitHub. A second exception, for party play (`party.js`, `join.html`): WebRTC signalling through
+  public Nostr relays (Trystero), then direct browser-to-browser connections. Fonts
   and icons come from `pcsx2-wasm/assets/` (`pnpm install`, then `pnpm run sync`); record each
   asset's licence next to it.
 - Use pnpm, never npm or npx.
@@ -163,7 +164,7 @@ bring any new engineering guidance over here.
 
 ## Git and GitHub
 
-- Remotes: `origin` is this repository (public, TabStationToo/TabStationToo), `upstream` is PCSX2. Stage files explicitly; never
+- Remotes: `origin` is this repository (public, TabStationToo/TabStationToo), `rohdev` its copy with party play (public, RohDev-WebApps/tabstationtoo_multiplayer, site https://rohdev-webapps.github.io/tabstationtoo_multiplayer/), `upstream` is PCSX2. Stage files explicitly; never
   `git add -A`.
 - Never open pull requests, issues, discussions or comments on PCSX2's repository. Do not open
   pull requests unless the owner asks.

@@ -46,6 +46,8 @@
 #include "pcsx2/SIO/Pad/Pad.h"
 #include "pcsx2/PerformanceMetrics.h"
 #include "pcsx2/VMManager.h"
+#include "pcsx2/wasm/CodeWrites.h"
+#include "pcsx2/Vif_Dma.h"
 #include "pcsx2/wasm/EEJit.h"
 #include "pcsx2/wasm/IopJit.h"
 #include "pcsx2/wasm/JitHeat.h"
@@ -423,6 +425,12 @@ static bool ParseCommandLineArgs(int argc, char* argv[])
 		}
 		else if (arg == "-eejit-spin" && has_value)
 			EEJit::g_spin = StringUtil::FromChars<int>(argv[++i]).value_or(1) != 0;
+		else if (arg == "-eejit-vsync-recheck" && has_value)
+			CodeWrites::g_vsync_recheck = StringUtil::FromChars<int>(argv[++i]).value_or(0) != 0;
+		else if (arg == "-codewrites-check" && has_value)
+			CodeWrites::g_check = StringUtil::FromChars<int>(argv[++i]).value_or(0) != 0;
+		else if (arg == "-vif-unpack-check")
+			g_vif_unpack_check = true;
 		else if (arg == "-eejit-bg" && has_value)
 			EEJit::g_background = StringUtil::FromChars<int>(argv[++i]).value_or(1) != 0;
 		else if (arg == "-eejit-ahead" && has_value)
@@ -486,11 +494,16 @@ static bool ParseCommandLineArgs(int argc, char* argv[])
 								 "         [-set Section/Key=Value]... [-disc-check [LSN,LSN,...]] [disc image]\n"
 								 "         [-eejit 0|1] [-eejit-link 0|1] [-iopjit 0|1] [-eejit-stats] [-eejit-trace SHIFT[,FROM,TO]] [-eejit-mask BITS]\n"
 								 "         [-eejit-spin 0|1] [-eejit-bg 0|1] [-eejit-ahead 0|1] [-eejit-list FILE] [-eejit-list-out FILE]\n"
+								 "         [-eejit-vsync-recheck 0|1] [-codewrites-check 0|1] [-vif-unpack-check]\n"
 								 "         [-eejit-hot N[,M[,B]]] [-iopjit-hot N[,M[,B]]] [-jit-budget US] [-jit-compile-stats VSYNCS]\n",
 				argv[0]);
 			std::fprintf(stderr, "  -eejit 0 runs the EE interpreter instead of the EE JIT, -iopjit 0 the IOP interpreter instead of the IOP JIT;\n"
 								 "  -eejit-trace prints EE and IOP state hashes to compare runs.\n"
 								 "  -eejit-spin 0 runs idle loops iteration by iteration instead of skipping to the next event.\n"
+								 "  -eejit-vsync-recheck 1 makes the JITs compare all their code again every vsync (the old safety net for\n"
+								 "         untracked writes); -codewrites-check 1 instead reports, every vsync, code pages changed by a write\n"
+								 "         that write tracking missed (pcsx2/wasm/CodeWrites.h).\n"
+								 "  -vif-unpack-check runs every VIF unpack through both unpack loops and reports any difference.\n"
 								 "  -eejit-list-out writes the EE JIT's code log (the blocks it compiled) to FILE at the end; -eejit-list\n"
 								 "         uses such a file as the code list: those blocks compile on their first run, and ahead when the\n"
 								 "         frame limiter has time left. -eejit-ahead 0 ignores code lists (2: compiles ahead every vsync, a test mode). -eejit-bg 0 builds EE JIT\n"
@@ -877,6 +890,8 @@ static void CPUThreadMain(std::atomic<int>* ret)
 			INFO_LOG("Headless: stopped after {} frames", s_frames);
 			EEJit::PrintStats();
 			IopJit::PrintStats();
+			if (g_vif_unpack_check)
+				INFO_LOG("Headless: VIF unpack check: {} unpacks, {} differ", g_vif_unpack_checked.load(), g_vif_unpack_mismatches.load());
 			if (s_compile_stats_every)
 				PrintCompileStatsTotal();
 			EEJit::TraceFinish();

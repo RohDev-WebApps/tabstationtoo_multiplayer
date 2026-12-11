@@ -1,7 +1,7 @@
 # Builds TabStationToo (pcsx2-wasm) and deploys it as a static site to this repository's GitHub
-# Pages, https://tabstationtoo.github.io/TabStationToo/ (Settings > Pages > Source: GitHub Actions).
+# Pages, https://tabstationtoo.github.io/TabStationToo/ or https://rohdev-webapps.github.io/tabstationtoo_multiplayer/ (Settings > Pages > Source: GitHub Actions).
 #
-# Runs on pushes to wasm and by hand (workflow_dispatch), only in TabStationToo/TabStationToo and
+# Runs on pushes to wasm and by hand (workflow_dispatch), only in TabStationToo/TabStationToo or RohDev-WebApps/tabstationtoo_multiplayer and
 # only for wasm: never on forks, and never on master, which mirrors PCSX2.
 # pcsx2-wasm/README.md ("Deploying") explains it.
 
@@ -30,7 +30,7 @@ defaults:
 jobs:
   build:
     name: Build and test
-    if: github.repository == 'TabStationToo/TabStationToo' && github.ref == 'refs/heads/wasm'
+    if: (github.repository == 'TabStationToo/TabStationToo' || github.repository == 'RohDev-WebApps/tabstationtoo_multiplayer') && github.ref == 'refs/heads/wasm'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     permissions:
@@ -145,7 +145,7 @@ jobs:
   deploy-pages:
     name: Deploy to GitHub Pages
     needs: build
-    if: github.repository == 'TabStationToo/TabStationToo' && github.ref == 'refs/heads/wasm'
+    if: (github.repository == 'TabStationToo/TabStationToo' || github.repository == 'RohDev-WebApps/tabstationtoo_multiplayer') && github.ref == 'refs/heads/wasm'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:

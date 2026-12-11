@@ -1,14 +1,14 @@
 // SPDX-FileCopyrightText: 2002-2026 PCSX2 Dev Team
 // SPDX-License-Identifier: GPL-3.0+
 
-// Copies the self-hosted fonts, the cross-origin isolation service worker, matter-js and their licences from
-// the pinned packages (see package.json and pnpm-lock.yaml) into ../web, and builds ../web/icons.svg:
+// Copies the self-hosted fonts, the cross-origin isolation service worker, matter-js, Trystero and their licences
+// from the pinned packages (see package.json and pnpm-lock.yaml) into ../web, and builds ../web/icons.svg:
 // the Phosphor icons listed below as <symbol>s (paths copied verbatim) followed by the in-house
 // symbols in icons-local.svg.
 // Run after `pnpm install`:  pnpm run sync
 // Only Node built-ins, so the page itself keeps no build step.
 
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -29,6 +29,17 @@ const FILES = [
 	// The physics that lays the controllers' cables on the floor (UI-SPEC.md §17).
 	['matter-js/build/matter.min.js', 'vendor/matter.min.js'],
 	['matter-js/LICENSE', 'vendor/matter-js-LICENSE.txt'],
+	// Rooms (party.js, join.js): Trystero's Nostr signalling. index.html and join.html map the packages' bare
+	// imports ("@trystero-p2p/core", "@noble/secp256k1") to these files with an import map.
+	['@trystero-p2p/core/LICENSE', 'vendor/trystero/LICENSE.txt'],
+	['@noble/secp256k1/index.js', 'vendor/noble-secp256k1.js'],
+	['@noble/secp256k1/LICENSE', 'vendor/noble-secp256k1-LICENSE.txt'],
+];
+
+// [package directory inside node_modules, destination inside web/]: their .mjs files, verbatim.
+const DIRECTORIES = [
+	['@trystero-p2p/core/dist', 'vendor/trystero/core'],
+	['@trystero-p2p/nostr/dist', 'vendor/trystero/nostr'],
 ];
 
 // Phosphor Regular icons used by the page; each becomes <symbol id="i-NAME">.
@@ -48,6 +59,14 @@ for (const [from, to] of FILES) {
 	mkdirSync(dirname(dest), { recursive: true });
 	copyFileSync(join(modules, from), dest);
 	console.log(`${to}  <-  ${from}`);
+}
+
+for (const [from, to] of DIRECTORIES) {
+	const dest = join(web, to);
+	rmSync(dest, { recursive: true, force: true }); // no file left from an older version
+	// dereference: pnpm links each package into node_modules.
+	cpSync(join(modules, from), dest, { recursive: true, dereference: true, filter: (path) => !/\.d\.mts$/.test(path) });
+	console.log(`${to}/  <-  ${from}/*.mjs`);
 }
 
 const phosphor = join(modules, '@phosphor-icons/core');

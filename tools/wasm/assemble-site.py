@@ -70,6 +70,7 @@ STAMPED = (  # (attribute value in index.html, how many times it must appear)
     ('href="style.css"', 1),
     ('href="library/disc-library.css"', 1),
     ('src="library/player-library.js"', 1),
+    ('src="party.js"', 1),
 )
 
 

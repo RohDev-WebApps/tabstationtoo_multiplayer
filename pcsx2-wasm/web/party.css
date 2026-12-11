@@ -1,0 +1,97 @@
+/* SPDX-FileCopyrightText: 2002-2026 PCSX2 Dev Team */
+/* SPDX-License-Identifier: GPL-3.0+ */
+
+/* Rooms: the PARTY menu (index.html, party.js) and a friend's page (join.html, join.js), on style.css. */
+
+/* ---------------------------------------------------------------- the PARTY menu */
+
+.party-invite {
+  display: grid;
+  gap: 4px;
+  padding: 8px 16px;
+}
+
+.party-link-row {
+  display: flex;
+  gap: 4px;
+}
+
+.party-link,
+.join-name {
+  min-width: 0;
+  height: var(--hit);
+  padding: 0 8px;
+  border: 1px solid var(--line-2);
+  border-radius: 3px;
+  background: var(--house);
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.party-link {
+  flex: 1;
+}
+
+.party-list {
+  margin: 0;
+  padding: 4px 16px 8px 34px;
+  font-size: 14px;
+  line-height: 24px;
+}
+
+.party-list:empty {
+  display: none;
+}
+
+/* ---------------------------------------------------------------- a friend's page */
+
+.join {
+  display: grid;
+  gap: 16px;
+  justify-items: start;
+  width: min(100%, 1024px);
+  margin: 0 auto;
+  padding: 24px var(--gutter);
+}
+
+.join-form {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+
+.join-title {
+  font-size: 28px;
+  line-height: 36px;
+  font-weight: 600;
+  font-stretch: 125%;
+}
+
+.join-text,
+.join-status,
+.join-keys,
+.join-credits {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--ink-2);
+}
+
+.join-name {
+  width: min(100%, 280px);
+  font-family: var(--sans);
+  font-size: 15px;
+}
+
+.join-video {
+  width: 100%;
+  max-height: calc(100dvh - 200px);
+  aspect-ratio: 4 / 3;
+  background: #000;
+}
+
+.join-credits {
+  padding: 0 var(--gutter) 24px;
+  text-align: center;
+  color: var(--ink-3);
+}

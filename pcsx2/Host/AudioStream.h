@@ -11,6 +11,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <vector>
 
 class Error;
@@ -171,6 +172,14 @@ private:
 	void StretchAllocate();
 	void StretchDestroy();
 	void StretchWriteBlock(const float* block);
+	void ProcessChunk(const SampleType* chunk);
+#ifdef __EMSCRIPTEN__
+	void QueueStretchChunk(const SampleType* chunk);
+	void WakeStretchThread();
+	void StretchThreadMain();
+	void DrainStretchThread();
+	void StopStretchThread();
+#endif
 	void StretchUnderrun();
 	void StretchOverrun();
 
@@ -206,6 +215,20 @@ private:
 	std::unique_ptr<SampleType[]> m_staging_buffer;
 
 	std::unique_ptr<FreeSurroundDecoder> m_expander;
+
+#ifdef __EMSCRIPTEN__
+	// Time-stretching and expansion run on a thread of their own, fed by WriteChunk() through a queue of chunks
+	// (AudioStream.cpp, QueueStretchChunk()).
+	static constexpr u32 STRETCH_QUEUE_CHUNKS = 64;
+	static constexpr u32 STRETCH_WAKE_CHUNKS = 4;
+	std::unique_ptr<SampleType[]> m_stretch_queue;
+	std::unique_ptr<SampleType[]> m_stretch_output; // receiveSamples() output: the writer keeps m_staging_buffer
+	std::atomic<u32> m_stretch_head{0}; // chunks queued (writer)
+	std::atomic<u32> m_stretch_tail{0}; // chunks done (stretch thread)
+	std::atomic<u32> m_stretch_wake{0};
+	std::atomic<bool> m_stretch_quit{false};
+	std::thread m_stretch_thread;
+#endif
 
 	// block buffer for expansion
 	std::unique_ptr<float[]> m_expand_buffer;

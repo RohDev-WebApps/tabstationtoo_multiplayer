@@ -257,6 +257,7 @@ Switches for comparisons and tests (all optional):
 | `?capture=N,M,...` | Keeps a copy of the first frame presented at vsync N or later, read with `window.PCSX2Web.capture(N)` |
 | `?eejit=0` | Runs the EE (main CPU) interpreter instead of the EE JIT, which compiles EE code to WebAssembly at run time |
 | `?iopjit=0` | Runs the IOP (I/O processor) interpreter instead of the IOP JIT, which compiles IOP code to WebAssembly at run time |
+| `?coderecheck=1` | The EE and IOP JITs compare all their code with memory again every vsync, the safety net they had before their write tracking was checked complete (`pcsx2/wasm/CodeWrites.h`); for a game that seems to run stale code |
 | `?vu1jit=0` | Runs the VU1 (vector unit 1) interpreter instead of the VU1 JIT, which compiles VU1 micro programs to WebAssembly at run time |
 | `?gsidle=block` | Keeps the GS thread's idle wait blocking with WebGPU, leaving only the device's bounded event-loop turn |
 | `?pipelines=wait` | The hardware renderer waits for every new TFX pipeline to the end, as before pipelines were created in the background, so no draw is skipped (for pixel-exact comparisons; see Pipeline lists) |
@@ -430,6 +431,17 @@ A gamepad plays the shelf: the D-pad or the left stick moves along it and Cross 
   `Cross-Origin-Resource-Policy: cross-origin`, so it loads in an isolated page), else with a label
   `library/disc-art.js` draws from the title and serial.
 
+### Party play
+
+PARTY on the remote opens a room: the host runs the game, friends open the invite link
+(`join.html#<room>`) and get the game's video and sound over WebRTC, and send their pad back. No
+server of ours: `party.js` signals through public Nostr relays with
+[Trystero](https://github.com/dmotz/trystero) (vendored in `web/vendor/`), the room id in the link is
+also its password. Guests take the next free player; the host picks 2, 5 or 8 players before boot
+(more than 2 turns on the multitap on port 1, more than 5 also on port 2; the page reloads).
+`party-common.js` holds the shared message checks (`tools/wasm/party-test.mjs` tests them).
+Friends behind strict NATs cannot connect: there is no TURN relay.
+
 ## UI assets
 
 The page self-hosts everything it loads (it is cross-origin isolated and makes no requests to
@@ -533,7 +545,7 @@ from nothing there, so choose the final address before people use it. On a proje
 
 `.github/workflows/pages.yml` runs on pushes to `wasm` that change more than Markdown files or
 `docs/`, and by hand (`gh workflow run pages.yml --ref wasm`). It runs only in
-`TabStationToo/TabStationToo` and only for `wasm`: never on forks or on `master`. Its build job
+`TabStationToo/TabStationToo` or `RohDev-WebApps/tabstationtoo_multiplayer`, and only for `wasm`: never on forks or on `master`. Its build job
 (read-only token) installs Emscripten 6.0.12 from the official emsdk repository at a pinned commit,
 builds the third-party libraries with `tools/wasm/build-dependencies-wasm.sh` (each cached; the
 libraries by the script's hash), builds `pcsx2-wasm` through ccache (`EM_COMPILER_WRAPPER`, cached
@@ -545,7 +557,7 @@ push cancels a build in progress; deploys queue and never overlap. Every action 
 commit SHA.
 
 A third job deploys the site to this repository's GitHub Pages,
-https://tabstationtoo.github.io/TabStationToo/ (Settings > Pages > Source: GitHub Actions; the
+https://tabstationtoo.github.io/TabStationToo/ or https://rohdev-webapps.github.io/tabstationtoo_multiplayer/ (Settings > Pages > Source: GitHub Actions; the
 `github-pages` environment must allow `wasm`). It needs no secrets: `actions/deploy-pages` uses the
 workflow's own token with `pages: write`. The smoke test runs locally too:
 
@@ -581,7 +593,7 @@ It calls exports that never block (atomics and a lock-free key queue only):
 | `pcsx2web_thread_usage(t)` | how busy the EE (0), GS (1) and VU1 (2) threads were, in percent: wall time not spent waiting for another thread (WebAssembly has no per-thread CPU clocks) |
 | `pcsx2web_perf_ring()`, `pcsx2web_perf_written()` | the per-vsync recorder's ring (8192 records of 12 doubles: vsync, wall ms, cumulative busy ms of the EE, GS and VU1 threads, cumulative JIT compile ms on the EE and VU1 threads, cumulative GPU pipeline ms and count, vsync rate, cumulative ms the EE JIT's build thread spent building modules, cumulative EE modules installed and those built or compiled ahead from the code list) and how many records were written |
 | `pcsx2web_key_code(name)`, `pcsx2web_key(code, pressed)` | resolve host key names once, then queue key events |
-| `pcsx2web_pad_input(name)`, `pcsx2web_pad(port, input, value)` | resolve a pad input name ("Cross", "L2", "LUp", ...) once, then queue its state (0 to 1) for port 0 or 1; 1 if queued, 0 if the queue is full. The page routes the keyboard and the gamepads to a port (UI-SPEC §13); the core has no keyboard bindings for the pads |
+| `pcsx2web_pad_input(name)`, `pcsx2web_pad(port, input, value)` | resolve a pad input name ("Cross", "L2", "LUp", ...) once, then queue its state (0 to 1) for pad 0 to 7 (PCSX2's order: 0 = 1A, 1 = 2A, 2 to 4 = 1B to 1D, 5 to 7 = 2B to 2D; pads past 1 need a multitap); 1 if queued, 0 if the queue is full. The page routes the keyboard and the gamepads to a port (UI-SPEC §13); the core has no keyboard bindings for the pads |
 | `pcsx2web_test_pad_state(port)` | test hook: the raw value (0 to 255) of each pad input of a port, four to a word, then a flags word (bit 0 connected, bit 1 analog light) |
 | `pcsx2web_frame()` | address of the frame descriptor: `seq, width, height, pixels, vsync` (u32) |
 | `pcsx2web_surface_size(w, h, scale)` | the display canvas's backing size and device pixel ratio (WebGPU presents at it) |
@@ -670,7 +682,7 @@ The audio block (`pcsx2web_audio()`, little-endian u32, read with `Atomics.load`
 
 ## Current limitations
 
-- No touch controls yet. Rumble only where the browser can vibrate a gamepad (Chromium, not Firefox). Two pads (ports 1 and 2, no multitap). Two memory card slots of 8 MB `.ps2` cards (no multitap, PS1 or folder cards).
+- No touch controls yet. Rumble only where the browser can vibrate a gamepad (Chromium, not Firefox). Up to 8 pads with multitaps, but only pads 1A and 2A rumble. Two memory card slots of 8 MB `.ps2` cards (no multitap, PS1 or folder cards).
 - Sound: stereo only (no surround), no output device choice; below about 20 % speed it plays
   continuous but smeared (time-stretched), and when the machine is overloaded it can still break up.
   Safari is untested.

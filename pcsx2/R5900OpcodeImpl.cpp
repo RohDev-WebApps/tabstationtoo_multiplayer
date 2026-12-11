@@ -14,6 +14,10 @@
 #include "Host.h"
 #include "VMManager.h"
 
+#ifdef ARCH_WASM
+#include "wasm/CodeWrites.h"
+#endif
+
 #include "fmt/format.h"
 
 GS_VideoMode gsVideoMode = GS_VideoMode::Uninitialized;
@@ -917,6 +921,13 @@ void SYSCALL()
 		call = cpuRegs.GPR.n.v1.UC[0];
 
 	BIOS_LOG("Bios call: %s (%x)", R5900::bios[call], call);
+
+#ifdef ARCH_WASM
+	// FlushCache and iFlushCache with 2 or 3 invalidate the instruction cache, as a game must after writing code: the
+	// JITs compare all their code again, a safety net for a write their tracking missed (CodeWrites.h).
+	if ((call == 0x64 || call == 0x68) && (cpuRegs.GPR.n.a0.UL[0] == 2 || cpuRegs.GPR.n.a0.UL[0] == 3))
+		CodeWrites::NoteAll();
+#endif
 
 
 	switch (static_cast<Syscall>(call))

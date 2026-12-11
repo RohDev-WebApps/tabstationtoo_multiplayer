@@ -14,9 +14,18 @@ importers:
       '@fontsource-variable/chivo-mono':
         specifier: 5.3.0
         version: 5.3.0
+      '@noble/secp256k1':
+        specifier: 3.3.0
+        version: 3.3.0
       '@phosphor-icons/core':
         specifier: 2.1.1
         version: 2.1.1
+      '@trystero-p2p/core':
+        specifier: 0.27.0
+        version: 0.27.0
+      '@trystero-p2p/nostr':
+        specifier: 0.27.0
+        version: 0.27.0
       coi-serviceworker:
         specifier: 0.1.7
         version: 0.1.7
@@ -32,8 +41,19 @@ packages:
   '@fontsource-variable/chivo-mono@5.3.0':
     resolution: {integrity: sha512-S96WUAZDi9vm1YY35jhLhArRcfEp0Qcnh4xGdtVl8Ffm4QbRcfpArkyklHlsug8xv4Y9MfVn/DWIerOB1PQUMA==}
 
+  '@noble/secp256k1@3.3.0':
+    resolution: {integrity: sha512-CK4x4wbZ69I1EoRMb4gtKlRXUwcRliCyuXfdwv93zcj8a9Ghn0JO+Ro8DB8GF+b4wh8wQE7rD6/BMqSxg15VWQ==}
+
   '@phosphor-icons/core@2.1.1':
     resolution: {integrity: sha512-v4ARvrip4qBCImOE5rmPUylOEK4iiED9ZyKjcvzuezqMaiRASCHKcRIuvvxL/twvLpkfnEODCOJp5dM4eZilxQ==}
+
+  '@trystero-p2p/core@0.27.0':
+    resolution: {integrity: sha512-8e85VEYLMOUSwBZDr9D+StbMrRYQRWn1egWvgdqHG1OwO//eZEwG9CvslY60D+Yqnq8XhkDobuIdXdBjNu/gnA==}
+    engines: {node: '>=22'}
+
+  '@trystero-p2p/nostr@0.27.0':
+    resolution: {integrity: sha512-ZkuF64wCwtibGVnKzhrJXsq7DbrT/yNbaeUT9/hUcVZ1SiDAbjSQ5KzJh1lNgnUTKvSG00dqO4hNPbf4KuLuAw==}
+    engines: {node: '>=22'}
 
   coi-serviceworker@0.1.7:
     resolution: {integrity: sha512-bjSUqEngCPOkErY2vbyWsaIGCNRODYzlNycaREVw5s12/C8SM+RnRUUeX6pZbTtov6C52ZLY/+tvHK+BDxuUuA==}
@@ -47,7 +67,16 @@ snapshots:
 
   '@fontsource-variable/chivo-mono@5.3.0': {}
 
+  '@noble/secp256k1@3.3.0': {}
+
   '@phosphor-icons/core@2.1.1': {}
+
+  '@trystero-p2p/core@0.27.0': {}
+
+  '@trystero-p2p/nostr@0.27.0':
+    dependencies:
+      '@noble/secp256k1': 3.3.0
+      '@trystero-p2p/core': 0.27.0
 
   coi-serviceworker@0.1.7: {}
 

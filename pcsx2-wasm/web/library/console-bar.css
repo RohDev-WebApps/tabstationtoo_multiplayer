@@ -320,13 +320,13 @@ body:is([data-state="starting"], [data-state="running"]) .bar-led {
   }
 }
 
-/* The first mockup's remote turned on its side, its lettering kept upright. Fixed size: 276 × 84.
+/* The first mockup's remote turned on its side, its lettering kept upright. Fixed size: 318 × 84.
    Left to right: the IR window; the volume rocker over MUTE and WIDE (the two together as wide as the
-   rocker and its VOL); PICTURE over MENU; REC over INFO. */
+   rocker and its VOL); PICTURE over MENU; STATE, CLOCK and INFO; PARTY over REC. */
 .remote {
   position: relative;
   z-index: 1;
-  width: 276px;
+  width: 318px;
   height: 84px;
   margin: -14px 9.6% 0 auto !important;
   border-radius: 30px;
@@ -450,15 +450,19 @@ body:is([data-state="starting"], [data-state="running"]) .bar-led {
   font-size: 8px;
 }
 
-/* STATE (save states) over CLOCK (Underclock) over INFO, 27 px apart; with the recorder shown, the remote grows a
-   fourth column for REC. */
+/* STATE (save states) over CLOCK (Underclock) over INFO, 27 px apart; a fourth column holds PARTY (rooms, party.js)
+   over REC (the recorder, when shown). */
 .rm-state { left: 222px; top: 4px; }
 .rm-clock { left: 222px; top: 31px; }
 .rm-info { left: 222px; top: 58px; }
+.rm-party { left: 264px; top: 4px; }
 .rm-rec { left: 264px; top: 31px; }
 
-.remote:has(#btn-rec:not([hidden])) {
-  width: 318px;
+/* An open room's light, in PARTY's corner. */
+.rm-party .rm-dot {
+  position: absolute;
+  top: 3px;
+  right: 3px;
 }
 
 .rm-dot {

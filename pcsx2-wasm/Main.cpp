@@ -73,6 +73,7 @@
 #include "pcsx2/SIO/Sio.h"
 #include "pcsx2/VMManager.h"
 #include "pcsx2/wasm/PerfCounters.h"
+#include "pcsx2/wasm/CodeWrites.h"
 #include "pcsx2/wasm/EEJit.h"
 #include "pcsx2/wasm/IopJit.h"
 #include "pcsx2/ps2/BiosTools.h"
@@ -242,12 +243,13 @@ struct KeySlot
 static u32 s_key_poll_count = 0; // CPU thread only
 static KeySlot s_keys[NUM_KEYS + 1] = {}; // CPU thread only
 
-// Pad events: the page sends the state of one PS2 input of one port (port 1 or 2) as a value from 0
-// to 1: the same single producer (browser main thread) and single consumer (CPU thread) as the
-// keys. The keyboard's pad keys and the gamepads all arrive here, already routed to a port by the
-// page (the Players choice in the Keys drawer), so the core has no keyboard bindings for the pads.
+// Pad events: the page sends the state of one PS2 input of one pad as a value from 0 to 1: the same
+// single producer (browser main thread) and single consumer (CPU thread) as the keys. The keyboard's
+// pad keys, the gamepads and a room's friends (web/party.js) all arrive here, already routed to a pad
+// by the page, so the core has no keyboard bindings for the pads. Pads are PCSX2's unified slots
+// (sioConvertPortAndSlotToPad): 0 and 1 are ports 1 and 2; with a multitap, 2-4 are 1B-1D and 5-7 are 2B-2D.
 // The CPU thread hands each value to the pad (Pad::SetControllerState, what a PCSX2 binding does).
-// Each entry: value 0..65535 in bits 0-15, the input in bits 16-20, the port in bit 21.
+// Each entry: value 0..65535 in bits 0-15, the input in bits 16-20, the pad in bits 21-23.
 static constexpr u32 PAD_QUEUE_SIZE = 512;
 static constexpr u32 PAD_EVENT_INPUT_SHIFT = 16;
 static constexpr u32 PAD_EVENT_PORT_SHIFT = 21;
@@ -263,8 +265,9 @@ static constexpr const char* s_pad_input_names[] = {"Up", "Right", "Down", "Left
 	"RUp", "RRight", "RDown", "RLeft"};
 static constexpr u32 NUM_PAD_INPUTS = static_cast<u32>(std::size(s_pad_input_names));
 static constexpr u32 NUM_PAD_BUTTONS = 17;
-static constexpr u32 NUM_PAD_PORTS = 2;
+static constexpr u32 NUM_PAD_PORTS = Pad::NUM_CONTROLLER_PORTS; // pads, multitap slots included
 static_assert(NUM_PAD_INPUTS <= 32);
+static_assert(NUM_PAD_PORTS == 8); // the queue's pad field is 3 bits
 
 // A button keeps the key rules above (a tap lasts at least MIN_KEY_HOLD_POLLS, mashing drops taps);
 // a stick half applies its latest value. A gamepad's edges can arrive in bursts (Firefox can hand the
@@ -1257,8 +1260,10 @@ static void ParseAudioArguments(int argc, char* argv[])
 }
 
 // InitializeConfig() (AUDIO-DESIGN.md 5), and the factory, before the CPU thread starts.
-// Two DualShock 2 pads, ports 1 and 2, fed by pcsx2web_pad (the keyboard and the gamepads, routed by
-// the page). The core's default keyboard bindings for port 1 are removed: the keyboard goes through
+// DualShock 2 pads on every slot, fed by pcsx2web_pad (the keyboard, the gamepads and a room's friends, routed
+// by the page). Slots 3 to 8 only connect with a multitap (Pad::LoadConfig), which the page turns on with
+// -set Pad/MultitapPort1=true (and MultitapPort2) for rooms of more than two players.
+// The core's default keyboard bindings for port 1 are removed: the keyboard goes through
 // the page's Players choice like a gamepad. Sticks use the core's diagonal scale correction ("circular
 // pickup": a modern controller's round gate reaches the corners) at sensitivity 100%, as the core
 // recommends for it.
@@ -1592,6 +1597,11 @@ static void ParseArguments(int argc, char* argv[])
 			// Tests: "0" runs the EE interpreter instead of the EE JIT.
 			EEJit::g_mode = (std::string_view(argv[++i]) != "0") ? 1 : 0;
 		}
+		else if (arg == "-eejit-vsync-recheck" && has_value)
+		{
+			// ?coderecheck=1: the JITs compare all their code again every vsync (CodeWrites.h).
+			CodeWrites::g_vsync_recheck = std::string_view(argv[++i]) != "0";
+		}
 		else if (arg == "-iopjit" && has_value)
 		{
 			// Tests: "0" runs the IOP interpreter instead of the IOP JIT.
@@ -1765,7 +1775,7 @@ static void PublishPadSnapshot()
 {
 	for (u32 port = 0; port < NUM_PAD_PORTS; port++)
 	{
-		const PadBase* pad = Pad::GetPad(static_cast<u8>(port), 0);
+		const PadBase* pad = Pad::GetPad(static_cast<u8>(port));
 		u32 words[PAD_SNAPSHOT_WORDS] = {};
 		if (pad && pad->GetType() == Pad::ControllerType::DualShock2)
 		{
@@ -1790,7 +1800,7 @@ static void ProcessPadEvents()
 	{
 		const u32 event = s_pad_queue[tail % PAD_QUEUE_SIZE];
 		const u32 input = (event >> PAD_EVENT_INPUT_SHIFT) & 31;
-		const u32 port = (event >> PAD_EVENT_PORT_SHIFT) & 1;
+		const u32 port = (event >> PAD_EVENT_PORT_SHIFT) & (NUM_PAD_PORTS - 1);
 		if (input >= NUM_PAD_INPUTS)
 			continue;
 
@@ -1817,7 +1827,7 @@ static void ProcessPadEvents()
 	// A pad exists only while a VM runs; a port without one keeps its values until it has.
 	for (u32 port = 0; port < NUM_PAD_PORTS; port++)
 	{
-		const PadBase* pad = Pad::GetPad(static_cast<u8>(port), 0);
+		const PadBase* pad = Pad::GetPad(static_cast<u8>(port));
 		const bool connected = pad && pad->GetType() == Pad::ControllerType::DualShock2;
 		for (u32 input = 0; input < NUM_PAD_INPUTS; input++)
 		{
@@ -2219,7 +2229,8 @@ EMSCRIPTEN_KEEPALIVE int pcsx2web_pad_input(const char* input_name)
 	return -1;
 }
 
-/// Queues the state of one input of the pad on port 0 or 1 for the CPU thread: value 0 to 1 (a button:
+/// Queues the state of one input of pad 0 to 7 (0 and 1 are ports 1 and 2, 2-7 multitap slots, see the pad
+/// queue) for the CPU thread: value 0 to 1 (a button:
 /// 0 released, above 0 pressed, L2 and R2 take the pressure; a stick half: how far). 1 if queued, 0 if
 /// the queue is full (try again) or the arguments are invalid.
 EMSCRIPTEN_KEEPALIVE int pcsx2web_pad(int port, int input, float value)
@@ -2239,7 +2250,7 @@ EMSCRIPTEN_KEEPALIVE int pcsx2web_pad(int port, int input, float value)
 	return 1;
 }
 
-/// Test hook: what the pad on port 0 or 1 holds, as the raw value (0..255) of each input in the order of
+/// Test hook: what pad 0 to 7 holds, as the raw value (0..255) of each input in the order of
 /// pcsx2web_pad_input, four to a word (the first in the low byte), then a word with bit 0 set while the
 /// pad is connected and bit 1 while its analog light is on. Null for a bad port.
 EMSCRIPTEN_KEEPALIVE const unsigned int* pcsx2web_test_pad_state(int port)

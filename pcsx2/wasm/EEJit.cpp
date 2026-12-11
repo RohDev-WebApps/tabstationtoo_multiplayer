@@ -54,6 +54,8 @@
 #include "common/Threading.h"
 #include "common/Timer.h"
 
+#include "fmt/format.h"
+
 #include <algorithm>
 #include <array>
 #include <cstdio>
@@ -91,13 +93,77 @@ namespace EEJit
 namespace CodeWrites
 {
 	u32 g_gen[1u << 20];
+	bool g_vsync_recheck = false;
+	bool g_check = false;
 
 	namespace
 	{
 		u32 s_counter = 0;
 		std::vector<u32> s_code_pages;
 		u8 s_is_code_page[1u << 20];
+
+		// g_check: each code page's bytes and generation at the last vsync.
+		struct PageCopy
+		{
+			u32 gen = 0;
+			std::unique_ptr<u8[]> bytes;
+		};
+		std::unordered_map<u32, PageCopy> s_page_copies;
+		u64 s_untracked_writes = 0;
+
+		std::string DescribeHostPage(uptr host)
+		{
+			if (host - reinterpret_cast<uptr>(eeMem->Main) < Ps2MemSize::MainRam)
+				return fmt::format("EE RAM {:08x}", host - reinterpret_cast<uptr>(eeMem->Main));
+			if (host - reinterpret_cast<uptr>(eeMem->Scratch) < Ps2MemSize::Scratch)
+				return fmt::format("scratchpad {:04x}", host - reinterpret_cast<uptr>(eeMem->Scratch));
+			if (host - reinterpret_cast<uptr>(iopMem->Main) < Ps2MemSize::TotalIopRam)
+				return fmt::format("IOP RAM {:06x}", host - reinterpret_cast<uptr>(iopMem->Main));
+			return fmt::format("host {:08x}", host);
+		}
+
+		// A page whose generation is the one it had at the last vsync was not written by a tracked writer since, so
+		// its bytes must be the same.
+		// shortcut: a page whose generation changed during the frame is skipped that frame, so an untracked write after
+		// its blocks compared again is missed until it recurs; compare each live block's words if that ever matters.
+		void CheckUntracked()
+		{
+			for (const u32 page : s_code_pages)
+			{
+				const u8* host = reinterpret_cast<const u8*>(static_cast<uptr>(page) << 12);
+				PageCopy& copy = s_page_copies[page];
+				if (!copy.bytes)
+					copy.bytes = std::make_unique<u8[]>(4096);
+				else if (g_gen[page] != 0 && g_gen[page] == copy.gen && std::memcmp(copy.bytes.get(), host, 4096) != 0)
+				{
+					u32 first = 0, last = 4095;
+					while (copy.bytes[first] == host[first])
+						first++;
+					while (copy.bytes[last] == host[last])
+						last--;
+					s_untracked_writes++;
+					if (s_untracked_writes <= 20 || s_untracked_writes % 1000 == 0)
+					{
+						Console.Warning(fmt::format("CodeWrites: untracked write {} to {} (bytes {:03x}-{:03x}) before vsync {} "
+													"(EE pc {:08x}, IOP pc {:08x})",
+							s_untracked_writes, DescribeHostPage(static_cast<uptr>(page) << 12), first, last, g_FrameCount,
+							cpuRegs.pc, psxRegs.pc));
+					}
+					g_gen[page] = 0; // its blocks compare their code again
+				}
+				copy.gen = g_gen[page];
+				std::memcpy(copy.bytes.get(), host, 4096);
+			}
+		}
 	} // namespace
+
+	void Vsync()
+	{
+		if (g_check)
+			CheckUntracked();
+		else if (g_vsync_recheck)
+			NoteAll();
+	}
 
 	u32 Current(u32 page)
 	{
@@ -1616,6 +1682,7 @@ namespace
 
 		void CallVoid(u32 fn)
 		{
+			ForgetFpuClean();
 			m_fn.i32_const(static_cast<s32>(fn));
 			m_fn.call_indirect(m_tvv, 0);
 		}
@@ -1763,6 +1830,15 @@ namespace
 			Function& f = m_fn;
 			const u32 rs = Rs(code), rt = Rt(code), rd = Rd(code), sa = Sa(code);
 			const s32 imm = Imm(code);
+			// -eejit-stats: every instruction run, and the COP1 and COP2 ones by name (native or not).
+			CountStat("(all instructions)");
+			if (d.kind == Kind::LWC1)
+				SetFpuClean(rt, false);
+			if ((code >> 26) == 0x11 || (code >> 26) == 0x12 || d.kind == Kind::LWC1 || d.kind == Kind::SWC1 ||
+				d.kind == Kind::LQC2 || d.kind == Kind::SQC2)
+			{
+				CountStat(("cop " + std::string(d.op->Name)).c_str());
+			}
 
 			// Instructions whose destination is $zero do nothing, except memory accesses (their side effects and
 			// exceptions), which then go to the interpreter.
@@ -2297,9 +2373,30 @@ namespace
 			f.select();
 			f.f32_reinterpret_i32();
 		}
+		// FPRs and ACC known clean (exponent 1-254, or a zero) here in the block: written by an op of this block whose
+		// result went through FpuStoreChecked() or an equal clamp, so fpuDouble() of them is the value itself.
+		u32 m_fpu_clean = 0;
+		bool m_acc_clean = false;
+		void ForgetFpuClean()
+		{
+			m_fpu_clean = 0;
+			m_acc_clean = false;
+		}
+		bool IsFpuClean(u32 addr)
+		{
+			if (addr == Addr(&fpuRegs.ACC.UL))
+				return m_acc_clean;
+			return (m_fpu_clean >> ((addr - Addr(&fpuRegs.fpr[0].UL)) / 4)) & 1;
+		}
+		void SetFpuClean(u32 reg, bool clean) { m_fpu_clean = clean ? m_fpu_clean | (1u << reg) : m_fpu_clean & ~(1u << reg); }
 		void FpuDoubleReg(u32 addr)
 		{
 			m_fn.i32_const(0);
+			if (IsFpuClean(addr))
+			{
+				m_fn.f32_load(addr);
+				return;
+			}
 			m_fn.i32_load(addr);
 			FpuDouble();
 		}
@@ -2389,6 +2486,7 @@ namespace
 					Set64(rt);
 					return;
 				case Kind::MTC1:
+					SetFpuClean(fs, false);
 					f.i32_const(0);
 					LoadGPR32(rt);
 					f.i32_store(FPR(fs));
@@ -2422,6 +2520,10 @@ namespace
 					else if (k == Kind::SUB_S || k == Kind::SUBA_S) f.f32_sub();
 					else f.f32_mul();
 					FpuStoreChecked(a ? acc : FPR(fd));
+					if (a)
+						m_acc_clean = true;
+					else
+						SetFpuClean(fd, true);
 					return;
 				}
 				case Kind::DIV_S:
@@ -2503,6 +2605,7 @@ namespace
 						f.i32_store(FPR(fd));
 					}
 					f.end();
+					SetFpuClean(fd, true);
 					return;
 				}
 				case Kind::MADD_S: case Kind::MSUB_S:
@@ -2516,6 +2619,7 @@ namespace
 					FpuDouble();
 					if (k == Kind::MADD_S) f.f32_add(); else f.f32_sub();
 					FpuStoreChecked(FPR(fd));
+					SetFpuClean(fd, true);
 					return;
 				}
 				case Kind::MADDA_S: case Kind::MSUBA_S:
@@ -2527,7 +2631,7 @@ namespace
 					FpuDoubleReg(FPR(ft));
 					f.f32_mul();
 					if (k == Kind::MADDA_S) f.f32_add(); else f.f32_sub();
-					FpuStoreChecked(acc);
+					FpuStoreChecked(acc); // ACC is read raw (a NaN stays one): it stays as clean as it was
 					return;
 				}
 				case Kind::ABS_S: case Kind::NEG_S:
@@ -2546,12 +2650,14 @@ namespace
 					}
 					f.i32_store(FPR(fd));
 					Fcr31AndOr(~(0x00008000u | 0x00004000u), 0);
+					SetFpuClean(fd, IsFpuClean(FPR(fs)));
 					return;
 				case Kind::MOV_S:
 					f.i32_const(0);
 					f.i32_const(0);
 					f.i32_load(FPR(fs));
 					f.i32_store(FPR(fd));
+					SetFpuClean(fd, IsFpuClean(FPR(fs)));
 					return;
 				case Kind::MAX_S: case Kind::MIN_S:
 				{
@@ -2578,6 +2684,7 @@ namespace
 					f.select();
 					f.i32_store(FPR(fd));
 					Fcr31AndOr(~(0x00008000u | 0x00004000u), 0);
+					SetFpuClean(fd, IsFpuClean(FPR(fs)) && IsFpuClean(FPR(ft)));
 					return;
 				}
 				case Kind::C_F:
@@ -2608,6 +2715,7 @@ namespace
 					f.i32_load(FPR(fs));
 					f.f32_convert_i32_s();
 					f.f32_store(FPR(fd));
+					SetFpuClean(fd, true); // an integer's float: finite, a zero only for 0
 					return;
 				case Kind::CVT_W:
 				{
@@ -2633,9 +2741,11 @@ namespace
 					f.i32_add(); // 0x7fffffff + 1 = 0x80000000 when negative
 					f.end();
 					f.i32_store(FPR(fd));
+					SetFpuClean(fd, false);
 					return;
 				}
 				default:
+					ForgetFpuClean();
 					return;
 			}
 		}
@@ -3689,6 +3799,8 @@ namespace
 				const u32 saved_pending = m_pending;
 				const bool saved_dirty = m_cyc_dirty;
 				const RegState saved_regs = Regs();
+				const u32 saved_fpu_clean = m_fpu_clean;
+				const bool saved_acc_clean = m_acc_clean;
 				EmitDelaySlot(pc + 4);
 				FlushCycles();
 				WritebackAll();
@@ -3717,6 +3829,9 @@ namespace
 				m_pending = saved_pending;
 				m_cyc_dirty = saved_dirty;
 				Regs() = saved_regs;
+				// the delay slot ran only on this path
+				m_fpu_clean = saved_fpu_clean;
+				m_acc_clean = saved_acc_clean;
 			};
 
 			switch (d.kind)
@@ -3831,6 +3946,7 @@ namespace
 			Function& f = m_fn;
 			const u32 end = Scan(start);
 			EmitEntryChecks(start, end);
+			ForgetFpuClean();
 			RefreshFactor();
 			if (EEJit::g_stats && s_block_stats < kMaxBlockStats)
 			{
@@ -3885,6 +4001,9 @@ namespace
 				const std::vector<RunOp> run = FindRun(pc, kMaxBlockInstrs - count + 1);
 				if (!run.empty())
 				{
+					for (const RunOp& op : run)
+						if (op.d.kind == Kind::LWC1)
+							SetFpuClean(Rt(op.code), false);
 					EmitMemoryRun(pc, run);
 					const u32 n = static_cast<u32>(run.size());
 					count += n - 1;
@@ -5067,8 +5186,8 @@ void EEJit::PrintStats()
 	u64 total = 0;
 	for (auto& [c, n] : v)
 		total += c;
-	Console.WriteLn("EE JIT: %llu interpreter calls", static_cast<unsigned long long>(total));
-	for (size_t i = 0; i < std::min<size_t>(v.size(), 40); i++)
+	Console.WriteLn("EE JIT: %llu counts: interpreter calls by op, instructions run, COP1/COP2 instructions by op", static_cast<unsigned long long>(total));
+	for (size_t i = 0; i < std::min<size_t>(v.size(), 60); i++)
 		Console.WriteLn("  %-12s %12llu", v[i].second.c_str(), static_cast<unsigned long long>(v[i].first));
 	std::vector<std::pair<u64, u32>> ip;
 	for (const auto& [pc, n] : s_interp_pcs)

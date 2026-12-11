@@ -65,9 +65,11 @@
 	const PREF_PAD_KEYBOARD = 'pcsx2web.padKeyboard';
 	const PREF_PAD_FIRST = 'pcsx2web.padFirst';
 	const PREF_RUMBLE = 'pcsx2web.rumble.'; // + port: '0' turns that player's rumble off
+	// A room's player count (party.js): '5' or '8' plugs in PCSX2's multitaps when the page loads; otherwise 2.
+	const PREF_PLAYERS = 'pcsx2web.players';
 	const PREF_HINTED = 'pcsx2web.firstBootHint';
 
-	const SOURCE_URL = 'https://github.com/TabStationToo/TabStationToo';
+	const SOURCE_URL = 'https://github.com/RohDev-WebApps/tabstationtoo_multiplayer';
 	const DUMP_URL = 'https://pcsx2.net/docs/setup/bios/';
 	const SVG_NS = 'http://www.w3.org/2000/svg';
 	const icon = (name) => versioned('icons.svg') + '#i-' + name;
@@ -1052,6 +1054,11 @@
 			args.push('-set', 'EmuCore/GS/Renderer=13');
 		else if (RENDERER_PARAM)
 			pageLog(`Unknown ?renderer= value '${RENDERER_PARAM}' (use hw or sw).`, 'warn');
+		// The core reads its multitaps at start: port 1's for up to 5 players, both for up to 8 (playerPads).
+		if (playerPads.length > 2)
+			args.push('-set', 'Pad/MultitapPort1=true');
+		if (playerPads.length > 5)
+			args.push('-set', 'Pad/MultitapPort2=true');
 		for (const setting of params.getAll('set'))
 			args.push('-set', setting);
 		if (CAPTURE_FRAMES.length)
@@ -1068,6 +1075,8 @@
 			args.push('-eejit', '0');
 		if (params.get('iopjit') === '0')
 			args.push('-iopjit', '0');
+		if (params.get('coderecheck') === '1')
+			args.push('-eejit-vsync-recheck', '1');
 		if (GPU_ALLOWED && navigator.gpu && !HAS_JSPI)
 			pageLog('WebGPU needs JSPI, which this browser lacks: drawing through the 2D canvas.', 'warn');
 		args.push(...audioModuleArguments());
@@ -6580,10 +6589,15 @@
 		keyboard: ({ 0: 0, 2: 2 })[readPref(PREF_PAD_KEYBOARD)] ?? 1, // PS2 port 1 or 2, 0 while unplugged
 		first: readPref(PREF_PAD_FIRST) === '2' ? 2 : 1, // the port a first gamepad starts on
 	};
-	// Per device (the keyboard, "pad:<Gamepad.index>"): the value of every pad input, 0 to 1. The
-	// port plays the largest of its devices' values, so that a stick and a key never cancel each other.
+	// Player (1 to 8) -> the emulator's pad (Main.cpp's pad queue). Two players play ports 1 and 2; a room of up to
+	// 5 or 8 (PREF_PLAYERS) plugs in multitaps and plays 1A, 1B, 1C, 1D, then 2A, 2B, 2C, 2D, so that players 1 to 4
+	// share port 1's multitap as on a PS2. checkPadInputs falls back to two when the emulator takes only two pads.
+	let playerPads = ({ 5: [0, 2, 3, 4, 1], 8: [0, 2, 3, 4, 1, 5, 6, 7] })[readPref(PREF_PLAYERS)] || [0, 1];
+	// Per device (the keyboard, "pad:<Gamepad.index>", a room's friend "remote:<peer id>"): the value of every pad
+	// input, 0 to 1. The port plays the largest of its devices' values, so that a stick and a key never cancel each other.
 	const padDevices = new Map();
-	const padSent = [new Float64Array(PAD_INPUTS.length), new Float64Array(PAD_INPUTS.length)]; // doubles: a float would never equal the value sent
+	const remotePlayers = new Map(); // "remote:<peer id>" -> the player that friend plays as (party.js)
+	const padSent = Array.from({ length: 8 }, () => new Float64Array(PAD_INPUTS.length)); // per player; doubles: a float would never equal the value sent
 	let padRetryTimer = 0;
 	const keyboardPad = new Float32Array(PAD_INPUTS.length);
 	padDevices.set('keyboard', keyboardPad);
@@ -6598,12 +6612,19 @@
 				return;
 			}
 		}
+		const emulator = window.Module;
+		if (playerPads.length > 2 && !(typeof emulator._pcsx2web_test_pad_state === 'function' && emulator._pcsx2web_test_pad_state(7))) {
+			playerPads = [0, 1];
+			pageLog('This build of the emulator takes two pads, so two players play.', 'warn');
+		}
 		syncPads();
 	}
 
 	function devicePort(id) {
 		if (id === 'keyboard')
 			return players.keyboard;
+		if (id.startsWith('remote:'))
+			return remotePlayers.get(id) || 0;
 		const g = gamepads.get(Number(id.slice(4)));
 		return g && g.connected ? g.port : 0;
 	}
@@ -6614,7 +6635,7 @@
 		if (!api || page.phase !== 'ready')
 			return;
 		let retry = false;
-		for (let port = 1; port <= 2; port++) {
+		for (let port = 1; port <= playerPads.length; port++) {
 			const sent = padSent[port - 1];
 			for (let i = 0; i < PAD_INPUTS.length; i++) {
 				let v = 0;
@@ -6627,7 +6648,7 @@
 					continue;
 				let ok = false;
 				try {
-					ok = api.pad(port - 1, i, v);
+					ok = api.pad(playerPads[port - 1], i, v);
 				} catch (err) {
 					fatal('crash', 'Calling pcsx2web_pad failed', err);
 					return;
@@ -6656,6 +6677,42 @@
 		keyboardPad.fill(0);
 		syncPads();
 	}
+
+	// Rooms (party.js): friends play this PS2 from their own browsers (join.html). They get this page's picture and
+	// sound, and their gamepads play beside this computer's keyboard and gamepads, as players this page has free.
+	window.PCSX2WebParty = Object.freeze({
+		// How many players can play now: 2, or up to 5 or 8 with multitaps.
+		players: () => playerPads.length,
+		// The Players choice (2, 5 or 8): remembered, and applied when the page loads, because the core reads its
+		// multitaps at start.
+		playersChoice: () => ({ 5: 5, 8: 8 })[readPref(PREF_PLAYERS)] || 2,
+		setPlayersChoice: (count) => writePref(PREF_PLAYERS, String(count)),
+		// The players this computer's keyboard and gamepads play as.
+		localPlayers: () => [...padDevices.keys()].filter((id) => !id.startsWith('remote:')).map(devicePort).filter(Boolean),
+		// A friend's gamepad in the Gamepad API's standard layout ({ buttons: 0 to 1, axes: -1 to 1 }, checked by
+		// party.js), playing as player (1 to players()).
+		setRemotePad(id, player, pad) {
+			const key = 'remote:' + id;
+			let state = padDevices.get(key);
+			if (!state)
+				padDevices.set(key, (state = new Float32Array(PAD_INPUTS.length)));
+			remotePlayers.set(key, player);
+			readGamepad({ buttons: pad.buttons.map((value) => ({ pressed: value > 0, value })), axes: pad.axes }, state);
+			syncPads();
+		},
+		dropRemotePad(id) {
+			const key = 'remote:' + id;
+			remotePlayers.delete(key);
+			if (padDevices.delete(key))
+				syncPads();
+		},
+		// The picture's canvas: a fresh one replaces it when the GS gives up WebGPU (displayContext).
+		canvas: () => els.canvas,
+		// The PS2's sound before the volume, or null until it first plays (one worklet node for the page's life).
+		sound: () => (audio.node ? { context: audio.ctx, node: audio.node } : null),
+		// 'starting' or 'running' while the PS2 runs; the Players choice reloads the page, so it waits for a stop.
+		state: () => pageState(),
+	});
 
 	// ---- gamepads
 
@@ -6946,7 +7003,8 @@
 			if (!act || typeof act.playEffect !== 'function')
 				continue;
 			const port = g.port;
-			const value = words && port && rumble.on[port - 1] && !g.mapper ? Atomics.load(words, port - 1) : 0;
+			// The emulator keeps the motors of pads 0 and 1 only (multitap slots have none here).
+			const value = words && port && rumble.on[port - 1] && !g.mapper && playerPads[port - 1] < 2 ? Atomics.load(words, playerPads[port - 1]) : 0;
 			const p = rumble.playing.get(g.index) || { value: 0, at: 0 };
 			if (value === p.value && (value === 0 || now - p.at < RUMBLE_RENEW_MS))
 				continue;
@@ -9763,6 +9821,7 @@
 	function chromeMayHide() {
 		return pageState() === 'running' && captureActive() && document.hasFocus() &&
 			!page.drawer && !menuOpen() && !discMenuOpen() && !cardMenuOpen() && !soundMenuOpen() && !gfxMenuOpen() && !eeMenuOpen() && !stateMenuOpen() && !els.about.open && !subtitleOpen && !page.drag &&
+			!document.getElementById('party-menu')?.matches(':popover-open') &&
 			!pointerOverChrome && !page.keepChrome && hoverQuery.matches;
 	}
 
