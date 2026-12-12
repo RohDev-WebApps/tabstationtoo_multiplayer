@@ -67,6 +67,12 @@ From CPU profiles of the EE thread (headless, `/tmp/a6e/tools/prof.py`-style), 2
 | FFXII, speed mode (L1) | 82-83 % | about 58 % (72 % with the code around it) | 11.5 % | VU0 programs 6 %, sound 2.6 % |
 | Naruto UN5, intro video | 103 % | 52 % | 24 % | video decoding 6 % |
 
+WWE SmackDown! Here Comes the Pain, 6-player match (2026-12-12, i7-8750H, headless, 2400 vsyncs): generated EE,
+IOP and VU0 code 41 % of the EE thread, of which the shared branch end (`ee_branch_end`, function 0 of every EE
+module) 5.8 %. The page runs this match EE-bound at about 80 %, with VU1 at 57-62 %: even removing all branch
+bookkeeping would lift it only to about 85 %, where VU1 becomes the limit (it is the limit headless). Regions are
+not worth starting for this game alone.
+
 The translated code's cost is spread thinly (GTA: about 20,000 blocks, the hottest under 0.5 %), so no single
 routine can be optimised by hand: only a change in how all code is translated helps.
 
