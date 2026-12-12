@@ -164,7 +164,7 @@ bring any new engineering guidance over here.
 
 ## Git and GitHub
 
-- Remotes: `origin` is this repository (public, TabStationToo/TabStationToo), `rohdev` its copy with party play (public, RohDev-WebApps/tabstationtoo_multiplayer, site https://rohdev-webapps.github.io/tabstationtoo_multiplayer/), `upstream` is PCSX2. Stage files explicitly; never
+- Remotes: `origin` is this repository (public, RohDev-WebApps/tabstationtoo_multiplayer, site https://rohdev-webapps.github.io/tabstationtoo_multiplayer/; the older TabStationToo/TabStationToo, without party play, is retired), `upstream` is PCSX2. Stage files explicitly; never
   `git add -A`.
 - Never open pull requests, issues, discussions or comments on PCSX2's repository. Do not open
   pull requests unless the owner asks.
@@ -178,7 +178,7 @@ bring any new engineering guidance over here.
   or `labeler.yml` the merge brings back. Before pushing `master`, list the workflows upstream added
   (`git diff --name-only <old master> <new master> -- .github/workflows`): GitHub can only disable a
   workflow it has seen, so a new one with a push trigger runs once on that push. Disable each one
-  right after (`gh workflow disable <file name> --repo TabStationToo/TabStationToo`), or ask the
+  right after (`gh workflow disable <file name> --repo RohDev-WebApps/tabstationtoo_multiplayer`), or ask the
   owner whether to push `master` at all.
 - Commit or push only when the owner asks.
 - If code is ever proposed to PCSX2 itself, follow PCSX2's own guidelines

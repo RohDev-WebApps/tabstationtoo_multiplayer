@@ -398,7 +398,7 @@ Pointer activity, focus entering the controls (they show at once), a page shortc
   - keyboard-layout labels
   - fullscreen on `#theatre`
   - a deferred `loadRuntime()` on touch-only devices
-- **Source link:** every Source link points to `SOURCE_URL = "https://github.com/TabStationToo/TabStationToo"`, the public repository (its default branch is `wasm`).
+- **Source link:** every Source link points to `SOURCE_URL = "https://github.com/RohDev-WebApps/tabstationtoo_multiplayer"`, the public repository (its default branch is `wasm`).
 
 **Delete:**
 - the top bar: `.topbar`, `.brand` and its logo, the `.tag` chip, the `.status` pill and its dot

@@ -545,7 +545,7 @@ from nothing there, so choose the final address before people use it. On a proje
 
 `.github/workflows/pages.yml` runs on pushes to `wasm` that change more than Markdown files or
 `docs/`, and by hand (`gh workflow run pages.yml --ref wasm`). It runs only in
-`TabStationToo/TabStationToo` or `RohDev-WebApps/tabstationtoo_multiplayer`, and only for `wasm`: never on forks or on `master`. Its build job
+`RohDev-WebApps/tabstationtoo_multiplayer`, and only for `wasm`: never on forks or on `master`. Its build job
 (read-only token) installs Emscripten 6.0.12 from the official emsdk repository at a pinned commit,
 builds the third-party libraries with `tools/wasm/build-dependencies-wasm.sh` (each cached; the
 libraries by the script's hash), builds `pcsx2-wasm` through ccache (`EM_COMPILER_WRAPPER`, cached
@@ -557,7 +557,7 @@ push cancels a build in progress; deploys queue and never overlap. Every action 
 commit SHA.
 
 A third job deploys the site to this repository's GitHub Pages,
-https://tabstationtoo.github.io/TabStationToo/ or https://rohdev-webapps.github.io/tabstationtoo_multiplayer/ (Settings > Pages > Source: GitHub Actions; the
+https://rohdev-webapps.github.io/tabstationtoo_multiplayer/ (Settings > Pages > Source: GitHub Actions; the
 `github-pages` environment must allow `wasm`). It needs no secrets: `actions/deploy-pages` uses the
 workflow's own token with `pages: write`. The smoke test runs locally too:
 
