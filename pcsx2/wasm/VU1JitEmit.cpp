@@ -1298,29 +1298,23 @@ namespace VU1Jit
 		{
 			// vuDouble (VUops.cpp:443-459) with the overflow clamp on, and VU_MAC_UPDATE's result (VUflags.cpp:15-46):
 			// exponent 0 gives the signed zero, exponent 255 the signed maximum.
-			const u32 e = m_v[6], sgn = m_v[7];
+			// On the magnitude: min_u caps exponent 255 at the maximum, and a magnitude under 2^-126 (exponent 0) becomes
+			// 0; then the sign goes back. No bitselect, which x86 lowers to three instructions.
+			const u32 mag = m_v[6];
 			m_f.local_get(v);
-			Splat(EXP);
+			Splat(0x7fffffffu);
 			Simd(Simd::V128And);
-			m_f.local_set(e);
+			Splat(0x7f7fffffu);
+			Simd(Simd::I32x4MinU);
+			m_f.local_tee(mag);
+			m_f.local_get(mag);
+			Splat(0x007fffffu);
+			Simd(Simd::I32x4GtS); // signed is enough: mag is at most 0x7f7fffff
+			Simd(Simd::V128And);
 			m_f.local_get(v);
 			Splat(SIGN);
 			Simd(Simd::V128And);
-			m_f.local_tee(sgn);
-			Splat(0x7f7fffffu);
 			Simd(Simd::V128Or);
-			m_f.local_get(v);
-			m_f.local_get(e);
-			Splat(EXP);
-			Simd(Simd::I32x4Eq);
-			Simd(Simd::V128Bitselect); // exponent 255 ? sign | max : v
-			m_f.local_set(v);
-			m_f.local_get(sgn);
-			m_f.local_get(v);
-			m_f.local_get(e);
-			Splat(0);
-			Simd(Simd::I32x4Eq);
-			Simd(Simd::V128Bitselect); // exponent 0 ? sign : ...
 			m_f.local_set(v);
 		}
 
