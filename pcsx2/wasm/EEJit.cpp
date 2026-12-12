@@ -2799,29 +2799,23 @@ namespace
 		{
 			using S = WasmJit::Simd;
 			Function& f = m_fn;
-			const u32 e = VLocal(6), sgn = VLocal(7);
+			// As the VU1 JIT's Clamp(): on the magnitude, min_u caps exponent 255 at the maximum and a magnitude
+			// under 2^-126 (exponent 0) becomes 0, then the sign goes back. No bitselect (three x86 instructions).
+			const u32 mag = VLocal(6);
 			f.local_get(v);
-			Splat(EXP);
+			Splat(0x7fffffffu);
 			SimdOp(S::V128And);
-			f.local_set(e);
+			Splat(0x7f7fffffu);
+			SimdOp(S::I32x4MinU);
+			f.local_tee(mag);
+			f.local_get(mag);
+			Splat(0x007fffffu);
+			SimdOp(S::I32x4GtS); // signed is enough: mag is at most 0x7f7fffff
+			SimdOp(S::V128And);
 			f.local_get(v);
 			Splat(SIGN);
 			SimdOp(S::V128And);
-			f.local_tee(sgn);
-			Splat(0x7f7fffffu);
 			SimdOp(S::V128Or);
-			f.local_get(v);
-			f.local_get(e);
-			Splat(EXP);
-			SimdOp(S::I32x4Eq);
-			SimdOp(S::V128Bitselect);
-			f.local_set(v);
-			f.local_get(sgn);
-			f.local_get(v);
-			f.local_get(e);
-			Splat(0);
-			SimdOp(S::I32x4Eq);
-			SimdOp(S::V128Bitselect);
 			f.local_set(v);
 		}
 

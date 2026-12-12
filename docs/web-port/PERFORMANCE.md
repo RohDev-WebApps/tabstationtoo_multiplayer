@@ -364,6 +364,14 @@ Measured, exact or not, and not kept because the gain was too small for the chan
 - **The VU1 JIT**:
   - 21 % of block-to-block steps still go through a `br_table` (natural loops could become real
     wasm loops);
+  - the EE JIT's VU0 macro ops (`EEJit.cpp`, `Clamp()`) use the same clamp rewrite (EE and IOP state hashes
+    identical over 300 HCTP vsyncs); no gain measurable in the page (HCTP: 79.7 % before, 79.1 % after);
+  - WWE SmackDown! Here Comes the Pain, 6-player match (2026-12-12, i7-8750H): headless Node is VU1-bound
+    (VU1 100 %, about 75 %), Chrome is EE-bound (EE 100 %, GS 40-45 %, VU1 57-62 %, about 80 %): the two threads
+    are close to balanced, so a large gain needs both the EE (`EE-JIT-REGIONS.md`) and VU1 faster. Removing all
+    VU1 clamps (a measurement only) changed nothing after the clamp rewrite. Share of the EE thread (headless):
+    generated EE, IOP and VU0 code 46 %, VIF transfer to VU1 about 14 %, SPU2 5.5 %, event tests 4.5 %, the EE
+    and IOP JIT dispatchers 6 %, GIF and MTGS 4 %;
   - flag computation costs about 10 instructions per flag; after the clamp rewrite, removing the sticky flag
     tracking and the dest merge for flags entirely (a measurement only, wrong output) saved 5 % of VU1 time in
     the HCTP 6-player match (16.3 → 15.5 ms a vsync), so an exact rewrite of it could only gain a percent or two;
