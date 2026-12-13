@@ -35,27 +35,27 @@
     <button type="button" class="btn-quiet" id="join-controls" aria-pressed="false">Touch pad</button>
     <button type="button" class="btn-quiet" id="join-full" aria-pressed="false" hidden>Full screen</button>
   </div>
-  <!-- The touch pad, shown first on touch-only phones: a gamepad on the screen. Each control holds the key the keyboard layout below uses,
-       so it sends the same pad as a keyboard (join.js). -->
+  <!-- The touch pad, shown first on touch-only phones: PartyStation Too's on-screen controls, its pictures and
+       default layouts (landscape, then portrait as --p*), sent as a standard gamepad (join.js). -->
   <div class="join-pad" id="join-pad" hidden>
-    <div class="pad-side pad-left">
-      <div class="pad-shoulders"><button type="button" data-key="Digit1">L2</button><button type="button" data-key="KeyQ">L1</button></div>
-      <div class="pad-zone pad-dpad" data-keys="ArrowLeft ArrowRight ArrowUp ArrowDown" role="group" aria-label="Direction pad"><span class="pad-cross" aria-hidden="true"></span></div>
-      <div class="pad-zone pad-stick" data-keys="KeyA KeyD KeyW KeyS" role="group" aria-label="Left stick"><span class="pad-knob" aria-hidden="true"></span></div>
+    <div class="pad-dpad" role="group" aria-label="Direction pad" style="--x:0.1;--y:0.55;--s:150;--px:0.21;--py:0.81;--ps:150">
+      <span class="pad-arm pad-up" data-button="12"></span><span class="pad-arm pad-down" data-button="13"></span>
+      <span class="pad-arm pad-left" data-button="14"></span><span class="pad-arm pad-right" data-button="15"></span>
     </div>
-    <div class="pad-middle">
-      <button type="button" data-key="Backspace">Select</button>
-      <button type="button" data-key="Enter">Start</button>
-    </div>
-    <div class="pad-side pad-right">
-      <div class="pad-shoulders"><button type="button" data-key="KeyE">R1</button><button type="button" data-key="Digit3">R2</button></div>
-      <div class="pad-face">
-        <button type="button" class="pad-top" data-key="KeyI" aria-label="Triangle">△</button>
-        <button type="button" class="pad-west" data-key="KeyJ" aria-label="Square">□</button>
-        <button type="button" class="pad-east" data-key="KeyL" aria-label="Circle">○</button>
-        <button type="button" class="pad-south" data-key="KeyK" aria-label="Cross">✕</button>
-      </div>
-    </div>
+    <div class="pad-stick" data-axes="0 1" role="group" aria-label="Left stick" style="--x:0.28;--y:0.8;--s:130;--px:0.19;--py:0.62;--ps:150"><span class="pad-knob"></span></div>
+    <div class="pad-stick" data-axes="2 3" role="group" aria-label="Right stick" style="--x:0.72;--y:0.8;--s:130;--px:0.72;--py:0.81;--ps:150"><span class="pad-knob"></span></div>
+    <button type="button" class="pad-button" data-button="3" aria-label="Triangle" style="--x:0.86;--y:0.45;--s:58;--px:0.75;--py:0.55;--ps:58;--image:url(pad/pad_triangle.png);--held:url(pad/pad_triangle_pressed.png)"></button>
+    <button type="button" class="pad-button" data-button="2" aria-label="Square" style="--x:0.8;--y:0.55;--s:58;--px:0.61;--py:0.62;--ps:58;--image:url(pad/pad_square.png)"></button>
+    <button type="button" class="pad-button" data-button="1" aria-label="Circle" style="--x:0.92;--y:0.55;--s:58;--px:0.89;--py:0.62;--ps:58;--image:url(pad/pad_circle.png)"></button>
+    <button type="button" class="pad-button" data-button="0" aria-label="Cross" style="--x:0.86;--y:0.65;--s:58;--px:0.75;--py:0.69;--ps:58;--image:url(pad/pad_cross.png);--held:url(pad/pad_cross_pressed.png)"></button>
+    <button type="button" class="pad-button" data-button="6" aria-label="L2" style="--x:0.08;--y:0.1;--s:56;--px:0.13;--py:0.37;--ps:56;--image:url(pad/pad_l2.png);--held:url(pad/pad_l2_pressed.png)"></button>
+    <button type="button" class="pad-button" data-button="4" aria-label="L1" style="--x:0.08;--y:0.23;--s:56;--px:0.13;--py:0.46;--ps:56;--image:url(pad/pad_l1.png);--held:url(pad/pad_l1_pressed.png)"></button>
+    <button type="button" class="pad-button" data-button="7" aria-label="R2" style="--x:0.92;--y:0.1;--s:56;--px:0.87;--py:0.37;--ps:56;--image:url(pad/pad_r2.png);--held:url(pad/pad_r2_pressed.png)"></button>
+    <button type="button" class="pad-button" data-button="5" aria-label="R1" style="--x:0.92;--y:0.23;--s:56;--px:0.87;--py:0.46;--ps:56;--image:url(pad/pad_r1.png);--held:url(pad/pad_r1_pressed.png)"></button>
+    <button type="button" class="pad-button" data-button="8" aria-label="Select" style="--x:0.45;--y:0.92;--s:48;--px:0.41;--py:0.94;--ps:48;--image:url(pad/pad_select.png);--held:url(pad/pad_select_pressed.png)"></button>
+    <button type="button" class="pad-button" data-button="9" aria-label="Start" style="--x:0.55;--y:0.92;--s:48;--px:0.57;--py:0.94;--ps:48;--image:url(pad/pad_start.png);--held:url(pad/pad_start_pressed.png)"></button>
+    <button type="button" class="pad-button" data-button="10" aria-label="L3" style="--x:0.18;--y:0.93;--s:42;--px:0.1;--py:0.94;--ps:44;--image:url(pad/pad_l3.png);--held:url(pad/pad_l3_pressed.png)"></button>
+    <button type="button" class="pad-button" data-button="11" aria-label="R3" style="--x:0.82;--y:0.93;--s:42;--px:0.9;--py:0.94;--ps:44;--image:url(pad/pad_r3.png);--held:url(pad/pad_r3_pressed.png)"></button>
   </div>
   <p class="join-keys" id="join-keys" hidden>Plug in a gamepad, or use the keyboard: arrows for the D-pad, W A S D and T F G H for the sticks, I J K L for △ □ ✕ ○, Q and E for L1 and R1, 1 and 3 for L2 and R2, Enter for Start, Backspace for Select.</p>
 </main>

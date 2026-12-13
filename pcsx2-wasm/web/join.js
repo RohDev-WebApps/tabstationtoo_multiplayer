@@ -5,7 +5,7 @@
 // this browser's first gamepad and the keyboard to the host as one player. No emulator runs here.
 
 import { joinRoom } from './vendor/trystero/nostr/index.mjs';
-import { ACTIONS, KEYBOARD_AXES, KEYBOARD_BUTTONS, padFromInputs, readSeat, roomConfig } from './party-common.js';
+import { ACTIONS, AXIS_COUNT, BUTTON_COUNT, KEYBOARD_AXES, KEYBOARD_BUTTONS, padFromInputs, readSeat, roomConfig } from './party-common.js';
 
 const PREF_NAME = 'pcsx2web.partyName';
 const roomId = decodeURIComponent(location.hash.slice(1));
@@ -24,9 +24,13 @@ const elements = {
 };
 // A phone or tablet with no mouse starts on the touch pad (join.html), anything else on the keyboard help.
 const TOUCH_ONLY = matchMedia('(pointer: coarse) and (hover: none)').matches;
-// How far from its centre a zone (D-pad or stick) must be pressed for a direction: a share of its radius.
-const ZONE_DEAD = 0.35;
+// How far from its centre the D-pad must be pressed for a direction: a share of its radius.
+const DPAD_DEAD = 0.2;
+// tan(22.5°): a direction holds within 67.5° of its axis, so the diagonals between two get both.
+const DIAGONAL = 0.414;
 const heldKeys = new Set();
+// The touch pad as a standard gamepad: button values and stick axes, -1 to 1.
+const touch = { buttons: new Array(BUTTON_COUNT).fill(0), axes: new Array(AXIS_COUNT).fill(0) };
 // handle: Trystero's room. host: the host's peer id, known from its seat message or its picture.
 const room = { handle: null, host: '', pad: null, lastSent: '' };
 
@@ -101,11 +105,15 @@ function connectedGamepad() {
 	return [...(navigator.getGamepads?.() ?? [])].find((candidate) => candidate?.connected) ?? null;
 }
 
-// Shows the touch pad, or the keyboard help for a keyboard or gamepad. Keys the pad held are let go.
+// Shows the touch pad, or the keyboard help for a keyboard or gamepad. Whatever the pad held is let go.
 function useTouchPad(on) {
 	heldKeys.clear();
+	touch.buttons.fill(0);
+	touch.axes.fill(0);
 	for (const held of elements.pad.querySelectorAll('.held'))
 		held.classList.remove('held');
+	for (const knob of elements.pad.querySelectorAll('.pad-knob'))
+		knob.style.translate = '';
 	elements.pad.hidden = !on;
 	elements.keys.hidden = on;
 	document.body.classList.toggle('join-touch', on);
@@ -119,26 +127,53 @@ function toggleFullScreen() {
 	request.catch(() => {}); // refused, or no orientation lock (desktop): the page still plays
 }
 
-// The touch pad holds keys from the keyboard layout (KEYBOARD_BUTTONS, KEYBOARD_AXES) while touched: a button
-// its one key, a zone (D-pad or stick) the keys of the directions it is pushed towards, left right up down.
+// Each control follows its own finger (pointer capture), so several can be held at once.
 function bindTouchPad() {
-	for (const button of elements.pad.querySelectorAll('[data-key]')) {
-		const key = button.dataset.key;
-		button.addEventListener('pointerdown', (event) => {
+	const press = (element, handler) => {
+		element.addEventListener('pointerdown', (event) => {
 			event.preventDefault();
-			button.setPointerCapture(event.pointerId);
-			heldKeys.add(key);
-			button.classList.add('held');
+			element.setPointerCapture(event.pointerId);
+			handler(event);
 		});
-		for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
-			button.addEventListener(type, () => {
-				heldKeys.delete(key);
-				button.classList.remove('held');
-			});
-		}
+		element.addEventListener('pointermove', (event) => {
+			if (element.hasPointerCapture(event.pointerId))
+				handler(event);
+		});
+		for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'])
+			element.addEventListener(type, () => handler(null));
+	};
+	for (const button of elements.pad.querySelectorAll('.pad-button')) {
+		const index = Number(button.dataset.button);
+		press(button, (event) => {
+			touch.buttons[index] = event ? 1 : 0;
+			button.classList.toggle('held', Boolean(event));
+		});
 	}
-	for (const zone of elements.pad.querySelectorAll('.pad-zone'))
-		watchZone(zone, zone.dataset.keys.split(' '));
+	const dpad = elements.pad.querySelector('.pad-dpad');
+	const arms = [...dpad.querySelectorAll('.pad-arm')]; // up, down, left, right
+	press(dpad, (event) => {
+		const [x, y] = event ? fromCentre(dpad, event) : [0, 0];
+		const far = Math.hypot(x, y) > DPAD_DEAD;
+		const held = [y < 0 && -y >= Math.abs(x) * DIAGONAL, y > 0 && y >= Math.abs(x) * DIAGONAL,
+			x < 0 && -x >= Math.abs(y) * DIAGONAL, x > 0 && x >= Math.abs(y) * DIAGONAL];
+		arms.forEach((arm, index) => {
+			touch.buttons[Number(arm.dataset.button)] = far && held[index] ? 1 : 0;
+			arm.classList.toggle('held', far && held[index]);
+		});
+	});
+	for (const stick of elements.pad.querySelectorAll('.pad-stick')) {
+		const [axisX, axisY] = stick.dataset.axes.split(' ').map(Number);
+		const knob = stick.querySelector('.pad-knob');
+		press(stick, (event) => {
+			let [x, y] = event ? fromCentre(stick, event) : [0, 0];
+			const length = Math.hypot(x, y);
+			if (length > 1)
+				[x, y] = [x / length, y / length];
+			touch.axes[axisX] = x;
+			touch.axes[axisY] = y;
+			knob.style.translate = `${x * 50}% ${y * 50}%`;
+		});
+	}
 	elements.controls.addEventListener('click', () => useTouchPad(elements.pad.hidden));
 	elements.full.addEventListener('click', toggleFullScreen);
 	elements.video.addEventListener('dblclick', () => document.fullscreenEnabled && toggleFullScreen());
@@ -152,38 +187,16 @@ function bindTouchPad() {
 	window.addEventListener('gamepadconnected', () => useTouchPad(false));
 }
 
-function watchZone(zone, [left, right, up, down]) {
-	const knob = zone.querySelector('.pad-knob');
-	const hold = (x, y) => {
-		for (const [key, on] of [[left, x < -ZONE_DEAD], [right, x > ZONE_DEAD], [up, y < -ZONE_DEAD], [down, y > ZONE_DEAD]]) {
-			if (on)
-				heldKeys.add(key);
-			else
-				heldKeys.delete(key);
-		}
-		if (knob)
-			knob.style.translate = `${x * 30}% ${y * 30}%`;
-	};
-	const move = (event) => {
-		const rect = zone.getBoundingClientRect();
-		const radius = rect.width / 2;
-		const x = (event.clientX - rect.left - radius) / radius;
-		const y = (event.clientY - rect.top - radius) / radius;
-		const length = Math.hypot(x, y);
-		const scale = length > 1 ? 1 / length : 1;
-		hold(x * scale, y * scale);
-	};
-	zone.addEventListener('pointerdown', (event) => {
-		event.preventDefault();
-		zone.setPointerCapture(event.pointerId);
-		move(event);
-	});
-	zone.addEventListener('pointermove', (event) => {
-		if (zone.hasPointerCapture(event.pointerId))
-			move(event);
-	});
-	for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'])
-		zone.addEventListener(type, () => hold(0, 0));
+// Where a pointer is on a round control, from its centre: -1 to 1 across its radius, y down.
+function fromCentre(element, event) {
+	const rect = element.getBoundingClientRect();
+	const radius = rect.width / 2;
+	return [(event.clientX - rect.left - radius) / radius, (event.clientY - rect.top - radius) / radius];
+}
+
+// The touch pad as the Gamepad API gives a pad, for padFromInputs.
+function touchGamepad() {
+	return { buttons: touch.buttons.map((value) => ({ pressed: value > 0, value })), axes: touch.axes };
 }
 
 // Sends the pad when it changed. A hidden or unfocused page holds nothing, so no button stays down.
@@ -191,7 +204,10 @@ function sendPad() {
 	if (!room.host)
 		return;
 	const live = document.visibilityState === 'visible' && document.hasFocus();
-	const gamepad = live ? connectedGamepad() : null;
+	// The touch pad needs no focus: a tap on it is the page being used.
+	let gamepad = live ? connectedGamepad() : null;
+	if (!elements.pad.hidden && document.visibilityState === 'visible')
+		gamepad ??= touchGamepad();
 	const state = padFromInputs(gamepad, live ? heldKeys : []);
 	const text = JSON.stringify(state);
 	if (text === room.lastSent)
