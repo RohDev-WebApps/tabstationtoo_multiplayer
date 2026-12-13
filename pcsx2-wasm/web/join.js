@@ -5,7 +5,7 @@
 // this browser's first gamepad and the keyboard to the host as one player. No emulator runs here.
 
 import { joinRoom } from './vendor/trystero/nostr/index.mjs';
-import { ACTIONS, AXIS_COUNT, BUTTON_COUNT, KEYBOARD_AXES, KEYBOARD_BUTTONS, padFromInputs, readSeat, roomConfig } from './party-common.js';
+import { ACTIONS, AXIS_COUNT, BUTTON_COUNT, KEYBOARD_AXES, KEYBOARD_BUTTONS, PAD_CHANNEL, PAD_REPEAT_MS, padFromInputs, readSeat, roomConfig } from './party-common.js';
 
 const PREF_NAME = 'pcsx2web.partyName';
 const roomId = decodeURIComponent(location.hash.slice(1));
@@ -32,7 +32,8 @@ const heldKeys = new Set();
 // The touch pad as a standard gamepad: button values and stick axes, -1 to 1.
 const touch = { buttons: new Array(BUTTON_COUNT).fill(0), axes: new Array(AXIS_COUNT).fill(0) };
 // handle: Trystero's room. host: the host's peer id, known from its seat message or its picture.
-const room = { handle: null, host: '', pad: null, lastSent: '' };
+// fast: the fast pad channel (PAD_CHANNEL), when the host takes it; seq and lastSentAt: what it last sent.
+const room = { handle: null, host: '', pad: null, lastSent: '', fast: null, seq: 0, lastSentAt: 0 };
 
 function say(text) {
 	elements.status.textContent = text;
@@ -55,7 +56,9 @@ function join(event) {
 		if (room.host && peerId !== room.host)
 			return;
 		room.host = peerId;
-		const { player } = readSeat(data);
+		const { player, fastPad } = readSeat(data);
+		if (fastPad && !room.fast)
+			openFastPad(peerId);
 		say(player ? `You play as player ${player}.` : 'All players are taken, so you watch.');
 		room.lastSent = ''; // send the pad as it is now
 	});
@@ -86,6 +89,21 @@ function join(event) {
 	useTouchPad(TOUCH_ONLY && !connectedGamepad());
 	say('Joining…');
 	requestAnimationFrame(pollPad);
+}
+
+// The fast pad channel on the host's connection; until it opens, or if it cannot, pads go as ACTIONS.pad.
+function openFastPad(peerId) {
+	const connection = room.handle.getPeers()[peerId]?.connection;
+	if (!connection)
+		return;
+	try {
+		const channel = connection.createDataChannel(PAD_CHANNEL.label, { negotiated: true, id: PAD_CHANNEL.id, ordered: false, maxRetransmits: 0 });
+		channel.onopen = () => (room.lastSent = ''); // send the pad as it is now
+		channel.onclose = () => room.fast === channel && (room.fast = null);
+		room.fast = channel;
+	} catch {
+		// a browser without negotiated channels: the pad stays on ACTIONS.pad
+	}
 }
 
 // Plays the picture as soon as it arrives rather than buffering it for smoothness: the friend's input waits on it.
@@ -216,9 +234,20 @@ function sendPad() {
 		gamepad ??= touchGamepad();
 	const state = padFromInputs(gamepad, live ? heldKeys : []);
 	const text = JSON.stringify(state);
-	if (text === room.lastSent)
+	const fast = room.fast?.readyState === 'open' ? room.fast : null;
+	const now = performance.now();
+	if (text === room.lastSent && !(fast && now - room.lastSentAt >= PAD_REPEAT_MS))
 		return;
 	room.lastSent = text;
+	room.lastSentAt = now;
+	if (fast) {
+		try {
+			fast.send(JSON.stringify({ seq: ++room.seq, ...state }));
+			return;
+		} catch {
+			// closing: this one goes the reliable way
+		}
+	}
 	room.pad.send(state, { target: room.host }).catch(() => {});
 }
 

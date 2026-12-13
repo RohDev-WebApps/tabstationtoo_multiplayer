@@ -11,6 +11,14 @@ export const APP_ID = 'TabStationToo/party/1';
 // when all are taken); a friend sends their name ('hello': { name }) and their pad ('pad': { buttons, axes }).
 export const ACTIONS = { seat: 'seat', hello: 'hello', pad: 'pad' };
 
+// The fast pad channel. A host whose seat message says fastPad takes a friend's pad here too: unordered and
+// never resent, so a lost message never holds back the next one. Each message is the whole pad and a sequence
+// number (an older one arriving late is dropped), repeated every PAD_REPEAT_MS so a lost release is lifted
+// soon. Both sides create it with this SCTP stream id (negotiated), which Trystero never sees: it would take
+// over a channel the other side opened as its own.
+export const PAD_CHANNEL = { label: 'pad', id: 42 };
+export const PAD_REPEAT_MS = 100;
+
 // The Gamepad API's standard layout: 17 buttons, 0 to 1 (6 and 7 are the analog triggers), and 4 axes, -1 to 1.
 export const BUTTON_COUNT = 17;
 export const AXIS_COUNT = 4;
@@ -48,7 +56,7 @@ export function readName(data) {
 // The host's seat message, checked: the player (0 when watching) and how many can play.
 export function readSeat(data) {
 	const whole = (value) => (Number.isInteger(value) && value >= 0 && value <= 8 ? value : 0);
-	return { player: whole(data?.player), players: whole(data?.players) };
+	return { player: whole(data?.player), players: whole(data?.players), fastPad: data?.fastPad === true };
 }
 
 // The first player from 1 to count that nobody plays as, or 0 when all are taken.
