@@ -95,6 +95,8 @@ function lowerLatency(peerId) {
 		try {
 			if ('jitterBufferTarget' in receiver)
 				receiver.jitterBufferTarget = 0;
+			else if ('playoutDelayHint' in receiver)
+				receiver.playoutDelayHint = 0; // the older name, in browsers before jitterBufferTarget
 		} catch {
 			// not settable in this browser
 		}
@@ -134,13 +136,17 @@ function bindTouchPad() {
 			event.preventDefault();
 			element.setPointerCapture(event.pointerId);
 			handler(event);
+			sendPad(); // now, not at the next frame: a press or release is what the friend waits on
 		});
 		element.addEventListener('pointermove', (event) => {
 			if (element.hasPointerCapture(event.pointerId))
 				handler(event);
 		});
 		for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'])
-			element.addEventListener(type, () => handler(null));
+			element.addEventListener(type, () => {
+				handler(null);
+				sendPad();
+			});
 	};
 	for (const button of elements.pad.querySelectorAll('.pad-button')) {
 		const index = Number(button.dataset.button);
@@ -227,9 +233,13 @@ window.addEventListener('keydown', (event) => {
 	if (event.code in KEYBOARD_BUTTONS || event.code in KEYBOARD_AXES) {
 		heldKeys.add(event.code);
 		event.preventDefault();
+		sendPad();
 	}
 });
-window.addEventListener('keyup', (event) => heldKeys.delete(event.code));
+window.addEventListener('keyup', (event) => {
+	heldKeys.delete(event.code);
+	sendPad();
+});
 window.addEventListener('blur', () => {
 	heldKeys.clear();
 	sendPad();
