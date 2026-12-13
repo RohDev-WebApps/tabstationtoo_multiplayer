@@ -8,7 +8,8 @@ Copies the page (every file in pcsx2-wasm/web/), the emulator (pcsx2-wasm.js, .w
 the disc library's title index (game-titles.tsv) from a build's bin/ directory into an empty output directory, and nothing else: no headless runner,
 no GS runner, no test or dev files. Then:
 
-- Stamps a build id, a hash of every file's content, into index.html: app.js, style.css,
+- Stamps a build id, a hash of every file's content, into index.html (and join.html's style.css,
+  party.css and join.js): app.js, style.css,
   isolation.js and icons.svg are loaded with ?v=<id>, and app.js gives the same id to everything it
   loads (pcsx2-wasm.js/.wasm/.data, disc-worker.js). A browser that still caches an older deploy
   therefore never mixes its files with this one's. coi-serviceworker.js keeps its plain URL: a
@@ -64,14 +65,22 @@ ISO_SECTOR_SIZES = (2048, 2336, 2352, 2448)
 ISO_DATA_OFFSETS = (0, 8, 16, 24)
 DATA_PACKAGE_PREFIX = "/resources/"
 
-STAMPED = (  # (attribute value in index.html, how many times it must appear)
-    ('src="isolation.js"', 1),
-    ('src="app.js"', 1),
-    ('href="style.css"', 1),
-    ('href="library/disc-library.css"', 1),
-    ('src="library/player-library.js"', 1),
-    ('src="party.js"', 1),
-)
+STAMPED = {  # page: (attribute value in it, how many times it must appear)
+    "index.html": (
+        ('src="isolation.js"', 1),
+        ('src="app.js"', 1),
+        ('href="style.css"', 1),
+        ('href="library/disc-library.css"', 1),
+        ('src="library/player-library.js"', 1),
+        ('src="party.js"', 1),
+    ),
+    # A friend's page: a cached party.css with a new join.html lays the touch pad out wrong.
+    "join.html": (
+        ('href="style.css"', 1),
+        ('href="party.css"', 1),
+        ('src="join.js"', 1),
+    ),
+}
 
 
 def sha256(data: bytes) -> str:
@@ -196,18 +205,20 @@ def main() -> int:
         digest.update(f"{name}\0{sha256(files[name])}\n".encode())
     build_id = digest.hexdigest()[:12]
 
-    if "index.html" in files:
-        html = files["index.html"].decode("utf-8")
-        for attribute, expected in STAMPED:
+    for page, stamped in STAMPED.items():
+        if page not in files:
+            continue
+        html = files[page].decode("utf-8")
+        for attribute, expected in stamped:
             found = html.count(attribute)
             if found != expected:
-                problems.append(f"index.html: expected {attribute} {expected} time(s), found {found}")
+                problems.append(f"{page}: expected {attribute} {expected} time(s), found {found}")
             name = attribute.split('"')[1]
             html = html.replace(attribute, attribute.replace(name, f"{name}?v={build_id}"))
-        if 'src="coi-serviceworker.js"' not in html:
+        if page == "index.html" and 'src="coi-serviceworker.js"' not in html:
             problems.append('index.html: expected src="coi-serviceworker.js" (unversioned)')
         html = html.replace('"icons.svg#', f'"icons.svg?v={build_id}#')
-        files["index.html"] = html.encode("utf-8")
+        files[page] = html.encode("utf-8")
 
     if problems:
         print("The site was not assembled:", file=sys.stderr)
