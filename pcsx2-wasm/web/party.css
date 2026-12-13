@@ -95,3 +95,181 @@
   text-align: center;
   color: var(--ink-3);
 }
+
+.join-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.join-bar[hidden] {
+  display: none;
+}
+
+.join-bar .btn-quiet[aria-pressed="true"] {
+  color: var(--amber);
+}
+
+/* ---------------------------------------------------------------- the picture filling the screen: the touch pad
+   (any device) or full screen */
+
+.join-touch,
+.join-full {
+  overflow: hidden;
+}
+
+:is(.join-touch, .join-full) .marquee,
+:is(.join-touch, .join-full) .join-credits,
+:is(.join-touch, .join-full) .join-keys {
+  display: none;
+}
+
+:is(.join-touch, .join-full) .join {
+  padding: 0;
+}
+
+:is(.join-touch, .join-full) .join-bar {
+  position: fixed;
+  top: max(8px, env(safe-area-inset-top));
+  right: max(8px, env(safe-area-inset-right));
+  z-index: 2;
+  opacity: 0.6;
+}
+
+:is(.join-touch, .join-full) .join-bar .btn-quiet {
+  min-height: 32px;
+  background: rgb(18 17 16 / 0.6);
+}
+
+:is(.join-touch, .join-full) .join-video {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  aspect-ratio: auto;
+  object-fit: contain;
+}
+
+:is(.join-touch, .join-full) .join-status {
+  position: fixed;
+  top: 8px;
+  left: 50%;
+  translate: -50% 0;
+  z-index: 2;
+}
+
+.join-pad {
+  position: fixed;
+  inset: auto 0 0 0;
+  z-index: 1;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 12px;
+  padding: 12px max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.join-pad[hidden] {
+  display: none;
+}
+
+.join-pad button,
+.pad-zone {
+  border: 1px solid rgb(236 232 225 / 0.35);
+  background: rgb(18 17 16 / 0.45);
+  color: var(--ink);
+  font-family: var(--sans);
+  touch-action: none;
+}
+
+.join-pad button {
+  min-width: 48px;
+  min-height: 48px;
+  border-radius: 24px;
+  font-size: 15px;
+}
+
+.join-pad button.held {
+  background: var(--amber);
+  color: var(--amber-ink);
+}
+
+.pad-side {
+  display: grid;
+  gap: 12px;
+  justify-items: center;
+}
+
+.pad-left {
+  grid-template-columns: auto auto;
+  align-items: end;
+}
+
+.pad-left .pad-shoulders {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
+.pad-shoulders {
+  display: flex;
+  gap: 8px;
+}
+
+.pad-zone {
+  position: relative;
+  width: 128px;
+  height: 128px;
+  border-radius: 50%;
+}
+
+.pad-cross {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 56px;
+  height: 56px;
+  background:
+    linear-gradient(rgb(236 232 225 / 0.5), rgb(236 232 225 / 0.5)) center / 18px 100% no-repeat,
+    linear-gradient(rgb(236 232 225 / 0.5), rgb(236 232 225 / 0.5)) center / 100% 18px no-repeat;
+}
+
+.pad-knob {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: rgb(236 232 225 / 0.5);
+}
+
+.pad-middle {
+  display: flex;
+  gap: 8px;
+  align-self: flex-end;
+}
+
+.pad-face {
+  display: grid;
+  grid-template: repeat(3, 52px) / repeat(3, 52px);
+}
+
+.pad-face button {
+  font-size: 20px;
+}
+
+.pad-top { grid-area: 1 / 2; }
+.pad-west { grid-area: 2 / 1; }
+.pad-east { grid-area: 2 / 3; }
+.pad-south { grid-area: 3 / 2; }
+
+@media (orientation: portrait) {
+  .join-touch .join-video {
+    inset: 0 0 auto 0;
+    height: 50dvh;
+  }
+}

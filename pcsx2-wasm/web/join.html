@@ -23,14 +23,41 @@
 <main class="join">
   <form class="join-form" id="join-form" hidden>
     <h2 class="join-title">Join the room.</h2>
-    <p class="join-text">Your friend’s PS2 plays here. You see and hear it, and play with a gamepad or the keyboard.</p>
+    <p class="join-text">Your friend’s PS2 plays here. You see and hear it, and play with a gamepad, the keyboard or a touch pad on the screen.</p>
     <label class="sound-label" for="join-name">Your name</label>
     <input class="join-name" id="join-name" type="text" maxlength="24" autocomplete="nickname" spellcheck="false">
     <button type="submit" class="btn-primary">Join</button>
   </form>
   <video class="join-video" id="join-video" playsinline aria-label="Your friend’s screen" hidden></video>
   <p class="join-status" id="join-status" role="status" aria-live="polite"></p>
-  <p class="join-keys" id="join-keys" hidden>Keyboard: arrows for the D-pad, W A S D and T F G H for the sticks, I J K L for △ □ ✕ ○, Q and E for L1 and R1, 1 and 3 for L2 and R2, Enter for Start, Backspace for Select.</p>
+  <!-- After joining, on any device: switch between the touch pad and keyboard or gamepad, and fill the screen. -->
+  <div class="join-bar" id="join-bar" hidden>
+    <button type="button" class="btn-quiet" id="join-controls" aria-pressed="false">Touch pad</button>
+    <button type="button" class="btn-quiet" id="join-full" aria-pressed="false" hidden>Full screen</button>
+  </div>
+  <!-- The touch pad, shown first on touch-only phones: a gamepad on the screen. Each control holds the key the keyboard layout below uses,
+       so it sends the same pad as a keyboard (join.js). -->
+  <div class="join-pad" id="join-pad" hidden>
+    <div class="pad-side pad-left">
+      <div class="pad-shoulders"><button type="button" data-key="Digit1">L2</button><button type="button" data-key="KeyQ">L1</button></div>
+      <div class="pad-zone pad-dpad" data-keys="ArrowLeft ArrowRight ArrowUp ArrowDown" role="group" aria-label="Direction pad"><span class="pad-cross" aria-hidden="true"></span></div>
+      <div class="pad-zone pad-stick" data-keys="KeyA KeyD KeyW KeyS" role="group" aria-label="Left stick"><span class="pad-knob" aria-hidden="true"></span></div>
+    </div>
+    <div class="pad-middle">
+      <button type="button" data-key="Backspace">Select</button>
+      <button type="button" data-key="Enter">Start</button>
+    </div>
+    <div class="pad-side pad-right">
+      <div class="pad-shoulders"><button type="button" data-key="KeyE">R1</button><button type="button" data-key="Digit3">R2</button></div>
+      <div class="pad-face">
+        <button type="button" class="pad-top" data-key="KeyI" aria-label="Triangle">△</button>
+        <button type="button" class="pad-west" data-key="KeyJ" aria-label="Square">□</button>
+        <button type="button" class="pad-east" data-key="KeyL" aria-label="Circle">○</button>
+        <button type="button" class="pad-south" data-key="KeyK" aria-label="Cross">✕</button>
+      </div>
+    </div>
+  </div>
+  <p class="join-keys" id="join-keys" hidden>Plug in a gamepad, or use the keyboard: arrows for the D-pad, W A S D and T F G H for the sticks, I J K L for △ □ ✕ ○, Q and E for L1 and R1, 1 and 3 for L2 and R2, Enter for Start, Backspace for Select.</p>
 </main>
 <footer class="join-credits">TabStationToo is built on PCSX2 (GPL-3.0). Not affiliated with Sony or the PCSX2 project.</footer>
 </body>
