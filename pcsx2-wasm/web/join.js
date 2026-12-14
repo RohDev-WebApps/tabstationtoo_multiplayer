@@ -111,7 +111,7 @@ function join(event) {
 		if (error.code === 'relay-failed')
 			say('The relays that introduce you to your friend cannot be reached. Check the connection.', { keep: true });
 		else if (error.code === 'peer-connect-failed')
-			say('Your friend’s browser cannot be reached: one of the two networks blocks direct connections.', { keep: true });
+			say('Cannot reach your friend. Try another browser such as Chrome, or turn off this browser’s privacy shield or WebRTC blocking for this page, then open the link again.', { keep: true });
 	});
 	elements.form.hidden = true;
 	elements.bar.hidden = false;
