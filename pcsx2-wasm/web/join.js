@@ -8,6 +8,9 @@ import { joinRoom } from './vendor/trystero/nostr/index.mjs';
 import { ACTIONS, AXIS_COUNT, BUTTON_COUNT, KEYBOARD_AXES, KEYBOARD_BUTTONS, PAD_CHANNEL, PAD_REPEAT_MS, padFromInputs, readSeat, roomConfig } from './party-common.js';
 
 const PREF_NAME = 'pcsx2web.partyName';
+// The touch pad's layout: { opacity, gap, clear, controls: { [aria-label]: { [CSS variable]: value } } }.
+const PREF_LAYOUT = 'pcsx2web.padLayout';
+const PORTRAIT = matchMedia('(orientation: portrait)');
 const roomId = decodeURIComponent(location.hash.slice(1));
 // A new invite link opened in this tab only changes the hash: start over with the new room.
 window.addEventListener('hashchange', () => location.reload());
@@ -21,6 +24,15 @@ const elements = {
 	bar: document.getElementById('join-bar'),
 	controls: document.getElementById('join-controls'),
 	full: document.getElementById('join-full'),
+	clear: document.getElementById('join-clear'),
+	edit: document.getElementById('join-edit'),
+	editor: document.getElementById('join-editor'),
+	size: document.getElementById('join-size'),
+	opacity: document.getElementById('join-opacity'),
+	gap: document.getElementById('join-gap'),
+	gapLabel: document.getElementById('join-gap-label'),
+	reset: document.getElementById('join-reset'),
+	done: document.getElementById('join-done'),
 };
 // A phone or tablet with no mouse starts on the touch pad (join.html), anything else on the keyboard help.
 const TOUCH_ONLY = matchMedia('(pointer: coarse) and (hover: none)').matches;
@@ -33,7 +45,10 @@ const heldKeys = new Set();
 const touch = { buttons: new Array(BUTTON_COUNT).fill(0), axes: new Array(AXIS_COUNT).fill(0) };
 // handle: Trystero's room. host: the host's peer id, known from its seat message or its picture.
 // fast: the fast pad channel (PAD_CHANNEL), when the host takes it; seq and lastSentAt: what it last sent.
-const room = { handle: null, host: '', pad: null, lastSent: '', fast: null, seq: 0, lastSentAt: 0 };
+// watching: seated as player 0 (all players taken), so only the picture shows and no pad goes out.
+const room = { handle: null, host: '', pad: null, lastSent: '', fast: null, seq: 0, lastSentAt: 0, watching: false };
+// The layout editor: on while editing, selected the control being sized, drag the control being moved.
+const editor = { on: false, selected: null, drag: null, layout: { controls: {} } };
 
 function say(text) {
 	elements.status.textContent = text;
@@ -60,6 +75,8 @@ function join(event) {
 		if (fastPad && !room.fast)
 			openFastPad(peerId);
 		say(player ? `You play as player ${player}.` : 'All players are taken, so you watch.');
+		if (!player)
+			watch();
 		room.lastSent = ''; // send the pad as it is now
 	});
 	const picture = new MediaStream();
@@ -86,6 +103,7 @@ function join(event) {
 	elements.bar.hidden = false;
 	elements.full.hidden = !document.fullscreenEnabled; // iPhone Safari offers no page full screen
 	bindTouchPad();
+	loadLayout();
 	useTouchPad(TOUCH_ONLY && !connectedGamepad());
 	say('Joining…');
 	requestAnimationFrame(pollPad);
@@ -125,8 +143,29 @@ function connectedGamepad() {
 	return [...(navigator.getGamepads?.() ?? [])].find((candidate) => candidate?.connected) ?? null;
 }
 
+// All players are taken: the picture alone fills the screen, with no pad, keyboard help or pad buttons.
+function watch() {
+	room.watching = true;
+	useTouchPad(false);
+	elements.controls.hidden = true;
+	document.body.classList.add('join-watch');
+}
+
 // Shows the touch pad, or the keyboard help for a keyboard or gamepad. Whatever the pad held is let go.
 function useTouchPad(on) {
+	on &&= !room.watching;
+	if (!on)
+		editLayout(false);
+	releaseTouchPad();
+	elements.pad.hidden = !on;
+	elements.keys.hidden = on;
+	elements.clear.hidden = !on;
+	elements.edit.hidden = !on;
+	document.body.classList.toggle('join-touch', on);
+	elements.controls.setAttribute('aria-pressed', String(on));
+}
+
+function releaseTouchPad() {
 	heldKeys.clear();
 	touch.buttons.fill(0);
 	touch.axes.fill(0);
@@ -134,10 +173,156 @@ function useTouchPad(on) {
 		held.classList.remove('held');
 	for (const knob of elements.pad.querySelectorAll('.pad-knob'))
 		knob.style.translate = '';
-	elements.pad.hidden = !on;
-	elements.keys.hidden = on;
-	document.body.classList.toggle('join-touch', on);
-	elements.controls.setAttribute('aria-pressed', String(on));
+}
+
+// The CSS variables a control's place and size are in for the view showing: portrait, Clear view or landscape.
+function layoutVariables() {
+	if (PORTRAIT.matches)
+		return ['--px', '--py', '--ps'];
+	return document.body.classList.contains('join-sides') ? ['--sx', '--sy', '--ss'] : ['--x', '--y', '--s'];
+}
+
+function padControls() {
+	return [...elements.pad.children];
+}
+
+function loadLayout() {
+	for (const control of padControls())
+		control.dataset.defaultStyle = control.getAttribute('style');
+	try {
+		const saved = JSON.parse(localStorage.getItem(PREF_LAYOUT) || 'null');
+		if (saved && typeof saved === 'object')
+			editor.layout = { ...saved, controls: saved.controls && typeof saved.controls === 'object' ? saved.controls : {} };
+	} catch {
+		// a private window, or a layout from an older page: the defaults
+	}
+	applyLayout();
+}
+
+function saveLayout() {
+	try {
+		localStorage.setItem(PREF_LAYOUT, JSON.stringify(editor.layout));
+	} catch {
+		// a private window: the layout lasts until the page closes
+	}
+}
+
+// Only numbers are applied: the saved layout is this browser's own, but a style value could hold anything.
+function applyLayout() {
+	const { layout } = editor;
+	for (const control of padControls()) {
+		control.setAttribute('style', control.dataset.defaultStyle);
+		for (const [name, value] of Object.entries(layout.controls[control.getAttribute('aria-label')] ?? {})) {
+			if (/^--[a-z]{1,2}$/.test(name) && Number.isFinite(value))
+				control.style.setProperty(name, String(value));
+		}
+	}
+	const opacity = Number.isFinite(layout.opacity) ? layout.opacity : 0.8;
+	const gap = Number.isFinite(layout.gap) ? layout.gap : 20;
+	elements.pad.style.setProperty('--pad-opacity', String(opacity));
+	document.body.style.setProperty('--side-gap', `${gap}vw`);
+	elements.opacity.value = String(opacity);
+	elements.gap.value = String(gap);
+	document.body.classList.toggle('join-sides', layout.clear === true);
+	elements.clear.setAttribute('aria-pressed', String(layout.clear === true));
+	updateEditor();
+}
+
+function setControlVariable(control, name, value) {
+	control.style.setProperty(name, String(value));
+	const label = control.getAttribute('aria-label');
+	editor.layout.controls[label] = { ...editor.layout.controls[label], [name]: value };
+}
+
+function toggleClearView() {
+	editor.layout.clear = !document.body.classList.contains('join-sides');
+	saveLayout();
+	applyLayout();
+}
+
+function editLayout(on) {
+	if (on === editor.on)
+		return;
+	editor.on = on;
+	editor.drag = null;
+	select(null);
+	releaseTouchPad();
+	sendPad();
+	document.body.classList.toggle('join-edit', on);
+	elements.editor.hidden = !on;
+	if (!on)
+		saveLayout();
+	updateEditor();
+}
+
+function select(control) {
+	editor.selected?.classList.remove('pad-selected');
+	editor.selected = control;
+	control?.classList.add('pad-selected');
+	updateEditor();
+}
+
+// The sliders show the selected control's size and the side gap, in the view showing.
+function updateEditor() {
+	const [, , sizeName] = layoutVariables();
+	const control = editor.selected;
+	elements.size.disabled = !control;
+	if (control)
+		elements.size.value = getComputedStyle(control).getPropertyValue(sizeName).trim();
+	elements.gapLabel.hidden = PORTRAIT.matches || !document.body.classList.contains('join-sides');
+}
+
+// In the editor a control follows the finger that drags it, as a fraction of the pad's box, and is selected.
+function bindEditor() {
+	for (const control of padControls()) {
+		control.addEventListener('pointerdown', (event) => {
+			if (!editor.on)
+				return;
+			event.preventDefault();
+			control.setPointerCapture(event.pointerId);
+			select(control);
+			const [xName, yName] = layoutVariables();
+			const style = getComputedStyle(control);
+			editor.drag = { control, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY,
+				x: Number(style.getPropertyValue(xName)), y: Number(style.getPropertyValue(yName)) };
+		});
+		control.addEventListener('pointermove', (event) => {
+			const { drag } = editor;
+			if (!editor.on || drag?.control !== control || drag.pointerId !== event.pointerId)
+				return;
+			const box = elements.pad.getBoundingClientRect();
+			const [xName, yName] = layoutVariables();
+			const round = (value) => Math.round(Math.min(1, Math.max(0, value)) * 1000) / 1000;
+			setControlVariable(control, xName, round(drag.x + (event.clientX - drag.startX) / box.width));
+			setControlVariable(control, yName, round(drag.y + (event.clientY - drag.startY) / box.height));
+		});
+		for (const type of ['pointerup', 'pointercancel'])
+			control.addEventListener(type, () => {
+				if (editor.drag?.control === control)
+					editor.drag = null;
+			});
+	}
+	elements.size.addEventListener('input', () => {
+		if (editor.selected)
+			setControlVariable(editor.selected, layoutVariables()[2], Number(elements.size.value));
+	});
+	elements.opacity.addEventListener('input', () => {
+		editor.layout.opacity = Number(elements.opacity.value);
+		elements.pad.style.setProperty('--pad-opacity', elements.opacity.value);
+	});
+	elements.gap.addEventListener('input', () => {
+		editor.layout.gap = Number(elements.gap.value);
+		document.body.style.setProperty('--side-gap', `${elements.gap.value}vw`);
+	});
+	elements.reset.addEventListener('click', () => {
+		editor.layout = { clear: editor.layout.clear, controls: {} };
+		saveLayout();
+		applyLayout();
+	});
+	elements.done.addEventListener('click', () => editLayout(false));
+	elements.edit.addEventListener('click', () => editLayout(!editor.on));
+	elements.clear.addEventListener('click', toggleClearView);
+	PORTRAIT.addEventListener('change', () => select(null));
 }
 
 function toggleFullScreen() {
@@ -151,17 +336,23 @@ function toggleFullScreen() {
 function bindTouchPad() {
 	const press = (element, handler) => {
 		element.addEventListener('pointerdown', (event) => {
+			if (editor.on)
+				return; // the editor moves it instead (bindEditor)
 			event.preventDefault();
 			element.setPointerCapture(event.pointerId);
 			handler(event);
 			sendPad(); // now, not at the next frame: a press or release is what the friend waits on
 		});
 		element.addEventListener('pointermove', (event) => {
-			if (element.hasPointerCapture(event.pointerId))
+			if (!editor.on && element.hasPointerCapture(event.pointerId)) {
 				handler(event);
+				sendPad(); // a stick moved goes now too, not at the next frame
+			}
 		});
 		for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'])
 			element.addEventListener(type, () => {
+				if (editor.on)
+					return;
 				handler(null);
 				sendPad();
 			});
@@ -198,6 +389,7 @@ function bindTouchPad() {
 			knob.style.translate = `${x * 50}% ${y * 50}%`;
 		});
 	}
+	bindEditor();
 	elements.controls.addEventListener('click', () => useTouchPad(elements.pad.hidden));
 	elements.full.addEventListener('click', toggleFullScreen);
 	elements.video.addEventListener('dblclick', () => document.fullscreenEnabled && toggleFullScreen());
@@ -225,7 +417,7 @@ function touchGamepad() {
 
 // Sends the pad when it changed. A hidden or unfocused page holds nothing, so no button stays down.
 function sendPad() {
-	if (!room.host)
+	if (!room.host || room.watching)
 		return;
 	const live = document.visibilityState === 'visible' && document.hasFocus();
 	// The touch pad needs no focus: a tap on it is the page being used.

@@ -111,24 +111,24 @@
 }
 
 /* ---------------------------------------------------------------- the picture filling the screen: the touch pad
-   (any device) or full screen */
+   (any device), full screen, or watching */
 
 .join-touch,
 .join-full {
   overflow: hidden;
 }
 
-:is(.join-touch, .join-full) .marquee,
-:is(.join-touch, .join-full) .join-credits,
-:is(.join-touch, .join-full) .join-keys {
+:is(.join-touch, .join-full, .join-watch) .marquee,
+:is(.join-touch, .join-full, .join-watch) .join-credits,
+:is(.join-touch, .join-full, .join-watch) .join-keys {
   display: none;
 }
 
-:is(.join-touch, .join-full) .join {
+:is(.join-touch, .join-full, .join-watch) .join {
   padding: 0;
 }
 
-:is(.join-touch, .join-full) .join-bar {
+:is(.join-touch, .join-full, .join-watch) .join-bar {
   position: fixed;
   top: max(8px, env(safe-area-inset-top));
   right: max(8px, env(safe-area-inset-right));
@@ -136,12 +136,12 @@
   opacity: 0.6;
 }
 
-:is(.join-touch, .join-full) .join-bar .btn-quiet {
+:is(.join-touch, .join-full, .join-watch) .join-bar .btn-quiet {
   min-height: 32px;
   background: rgb(18 17 16 / 0.6);
 }
 
-:is(.join-touch, .join-full) .join-video {
+:is(.join-touch, .join-full, .join-watch) .join-video {
   position: fixed;
   inset: 0;
   width: 100%;
@@ -151,7 +151,7 @@
   object-fit: contain;
 }
 
-:is(.join-touch, .join-full) .join-status {
+:is(.join-touch, .join-full, .join-watch) .join-status {
   position: fixed;
   top: max(8px, env(safe-area-inset-top));
   left: max(12px, env(safe-area-inset-left));
@@ -188,7 +188,7 @@
   padding: 0;
   border: 0;
   background: transparent center / contain no-repeat;
-  opacity: 0.8;
+  opacity: var(--pad-opacity, 0.8);
   pointer-events: auto;
   touch-action: none;
 }
@@ -245,6 +245,75 @@
   width: 76%;
   height: 76%;
   background: url(pad/pad_thumb.png) center / contain no-repeat;
+}
+
+/* Clear view: the picture shrinks into the middle, whole, and the controls sit in the gaps beside it. */
+@media (orientation: landscape) {
+  .join-touch.join-sides .join-video {
+    left: var(--side-gap, 20vw);
+    right: var(--side-gap, 20vw);
+    width: auto;
+  }
+
+  .join-sides .join-pad > * {
+    left: calc(var(--sx) * 100%);
+    top: calc(var(--sy) * 100%);
+    width: calc(var(--ss) * var(--dp));
+    height: calc(var(--ss) * var(--dp));
+  }
+}
+
+@media (orientation: portrait) {
+  #join-clear {
+    display: none; /* portrait already puts the picture above the controls */
+  }
+}
+
+/* The layout editor: every control outlined, the one being sized in amber. */
+.join-edit .join-pad > * {
+  outline: 1px dashed rgb(255 255 255 / 0.6);
+  outline-offset: 2px;
+}
+
+.join-edit .join-pad > .pad-selected {
+  outline: 2px solid var(--amber);
+}
+
+.join-edit .join-status {
+  display: none;
+}
+
+.join-editor {
+  position: fixed;
+  left: 50%;
+  bottom: max(8px, env(safe-area-inset-bottom));
+  translate: -50% 0;
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 6px 14px;
+  max-width: calc(100vw - 16px);
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: rgb(18 17 16 / 0.85);
+  font-size: 13px;
+}
+
+.join-editor[hidden],
+.join-editor label[hidden] {
+  display: none;
+}
+
+.join-editor label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.join-editor input[type="range"] {
+  width: 110px;
 }
 
 /* Portrait: the app's portrait layout, with the picture above the controls. */

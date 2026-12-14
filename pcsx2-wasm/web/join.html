@@ -30,32 +30,43 @@
   </form>
   <video class="join-video" id="join-video" playsinline aria-label="Your friend’s screen" hidden></video>
   <p class="join-status" id="join-status" role="status" aria-live="polite"></p>
-  <!-- After joining, on any device: switch between the touch pad and keyboard or gamepad, and fill the screen. -->
+  <!-- After joining, on any device: switch between the touch pad and keyboard or gamepad, put the
+       picture between the controls (Clear view, landscape), move the controls, and fill the screen. -->
   <div class="join-bar" id="join-bar" hidden>
     <button type="button" class="btn-quiet" id="join-controls" aria-pressed="false">Touch pad</button>
+    <button type="button" class="btn-quiet" id="join-clear" aria-pressed="false" hidden>Clear view</button>
+    <button type="button" class="btn-quiet" id="join-edit" hidden>Edit layout</button>
     <button type="button" class="btn-quiet" id="join-full" aria-pressed="false" hidden>Full screen</button>
   </div>
+  <!-- The touch pad's layout editor (join.js): drag a control to move it, tap one to resize it. -->
+  <div class="join-editor" id="join-editor" hidden>
+    <label>Size <input type="range" id="join-size" min="30" max="220" step="2" disabled></label>
+    <label>Opacity <input type="range" id="join-opacity" min="0.1" max="1" step="0.05"></label>
+    <label id="join-gap-label">Side gap <input type="range" id="join-gap" min="10" max="35" step="1"></label>
+    <button type="button" class="btn-quiet" id="join-reset">Reset</button>
+    <button type="button" class="btn-quiet" id="join-done">Done</button>
+  </div>
   <!-- The touch pad, shown first on touch-only phones: PartyStation Too's on-screen controls, its pictures and
-       default layouts (landscape, then portrait as --p*), sent as a standard gamepad (join.js). -->
+       default layouts (landscape, then portrait as --p*, then Clear view as --s*), sent as a standard gamepad (join.js). -->
   <div class="join-pad" id="join-pad" hidden>
-    <div class="pad-dpad" role="group" aria-label="Direction pad" style="--x:0.1;--y:0.55;--s:150;--px:0.21;--py:0.81;--ps:150">
+    <div class="pad-dpad" role="group" aria-label="Direction pad" style="--sx:0.1;--sy:0.4;--ss:120;--x:0.1;--y:0.55;--s:150;--px:0.21;--py:0.81;--ps:150">
       <span class="pad-arm pad-up" data-button="12"></span><span class="pad-arm pad-down" data-button="13"></span>
       <span class="pad-arm pad-left" data-button="14"></span><span class="pad-arm pad-right" data-button="15"></span>
     </div>
-    <div class="pad-stick" data-axes="0 1" role="group" aria-label="Left stick" style="--x:0.28;--y:0.8;--s:130;--px:0.19;--py:0.62;--ps:150"><span class="pad-knob"></span></div>
-    <div class="pad-stick" data-axes="2 3" role="group" aria-label="Right stick" style="--x:0.72;--y:0.8;--s:130;--px:0.72;--py:0.81;--ps:150"><span class="pad-knob"></span></div>
-    <button type="button" class="pad-button" data-button="3" aria-label="Triangle" style="--x:0.86;--y:0.45;--s:58;--px:0.75;--py:0.55;--ps:58;--image:url(pad/pad_triangle.png);--held:url(pad/pad_triangle_pressed.png)"></button>
-    <button type="button" class="pad-button" data-button="2" aria-label="Square" style="--x:0.8;--y:0.55;--s:58;--px:0.61;--py:0.62;--ps:58;--image:url(pad/pad_square.png)"></button>
-    <button type="button" class="pad-button" data-button="1" aria-label="Circle" style="--x:0.92;--y:0.55;--s:58;--px:0.89;--py:0.62;--ps:58;--image:url(pad/pad_circle.png)"></button>
-    <button type="button" class="pad-button" data-button="0" aria-label="Cross" style="--x:0.86;--y:0.65;--s:58;--px:0.75;--py:0.69;--ps:58;--image:url(pad/pad_cross.png);--held:url(pad/pad_cross_pressed.png)"></button>
-    <button type="button" class="pad-button" data-button="6" aria-label="L2" style="--x:0.08;--y:0.1;--s:56;--px:0.13;--py:0.37;--ps:56;--image:url(pad/pad_l2.png);--held:url(pad/pad_l2_pressed.png)"></button>
-    <button type="button" class="pad-button" data-button="4" aria-label="L1" style="--x:0.08;--y:0.23;--s:56;--px:0.13;--py:0.46;--ps:56;--image:url(pad/pad_l1.png);--held:url(pad/pad_l1_pressed.png)"></button>
-    <button type="button" class="pad-button" data-button="7" aria-label="R2" style="--x:0.92;--y:0.1;--s:56;--px:0.87;--py:0.37;--ps:56;--image:url(pad/pad_r2.png);--held:url(pad/pad_r2_pressed.png)"></button>
-    <button type="button" class="pad-button" data-button="5" aria-label="R1" style="--x:0.92;--y:0.23;--s:56;--px:0.87;--py:0.46;--ps:56;--image:url(pad/pad_r1.png);--held:url(pad/pad_r1_pressed.png)"></button>
-    <button type="button" class="pad-button" data-button="8" aria-label="Select" style="--x:0.45;--y:0.92;--s:48;--px:0.41;--py:0.94;--ps:48;--image:url(pad/pad_select.png);--held:url(pad/pad_select_pressed.png)"></button>
-    <button type="button" class="pad-button" data-button="9" aria-label="Start" style="--x:0.55;--y:0.92;--s:48;--px:0.57;--py:0.94;--ps:48;--image:url(pad/pad_start.png);--held:url(pad/pad_start_pressed.png)"></button>
-    <button type="button" class="pad-button" data-button="10" aria-label="L3" style="--x:0.18;--y:0.93;--s:42;--px:0.1;--py:0.94;--ps:44;--image:url(pad/pad_l3.png);--held:url(pad/pad_l3_pressed.png)"></button>
-    <button type="button" class="pad-button" data-button="11" aria-label="R3" style="--x:0.82;--y:0.93;--s:42;--px:0.9;--py:0.94;--ps:44;--image:url(pad/pad_r3.png);--held:url(pad/pad_r3_pressed.png)"></button>
+    <div class="pad-stick" data-axes="0 1" role="group" aria-label="Left stick" style="--sx:0.1;--sy:0.72;--ss:110;--x:0.28;--y:0.8;--s:130;--px:0.19;--py:0.62;--ps:150"><span class="pad-knob"></span></div>
+    <div class="pad-stick" data-axes="2 3" role="group" aria-label="Right stick" style="--sx:0.9;--sy:0.74;--ss:110;--x:0.72;--y:0.8;--s:130;--px:0.72;--py:0.81;--ps:150"><span class="pad-knob"></span></div>
+    <button type="button" class="pad-button" data-button="3" aria-label="Triangle" style="--sx:0.9;--sy:0.25;--ss:50;--x:0.86;--y:0.45;--s:58;--px:0.75;--py:0.55;--ps:58;--image:url(pad/pad_triangle.png);--held:url(pad/pad_triangle_pressed.png)"></button>
+    <button type="button" class="pad-button" data-button="2" aria-label="Square" style="--sx:0.84;--sy:0.37;--ss:50;--x:0.8;--y:0.55;--s:58;--px:0.61;--py:0.62;--ps:58;--image:url(pad/pad_square.png)"></button>
+    <button type="button" class="pad-button" data-button="1" aria-label="Circle" style="--sx:0.96;--sy:0.37;--ss:50;--x:0.92;--y:0.55;--s:58;--px:0.89;--py:0.62;--ps:58;--image:url(pad/pad_circle.png)"></button>
+    <button type="button" class="pad-button" data-button="0" aria-label="Cross" style="--sx:0.9;--sy:0.49;--ss:50;--x:0.86;--y:0.65;--s:58;--px:0.75;--py:0.69;--ps:58;--image:url(pad/pad_cross.png);--held:url(pad/pad_cross_pressed.png)"></button>
+    <button type="button" class="pad-button" data-button="6" aria-label="L2" style="--sx:0.05;--sy:0.09;--ss:46;--x:0.08;--y:0.1;--s:56;--px:0.13;--py:0.37;--ps:56;--image:url(pad/pad_l2.png);--held:url(pad/pad_l2_pressed.png)"></button>
+    <button type="button" class="pad-button" data-button="4" aria-label="L1" style="--sx:0.15;--sy:0.09;--ss:46;--x:0.08;--y:0.23;--s:56;--px:0.13;--py:0.46;--ps:56;--image:url(pad/pad_l1.png);--held:url(pad/pad_l1_pressed.png)"></button>
+    <button type="button" class="pad-button" data-button="7" aria-label="R2" style="--sx:0.95;--sy:0.09;--ss:46;--x:0.92;--y:0.1;--s:56;--px:0.87;--py:0.37;--ps:56;--image:url(pad/pad_r2.png);--held:url(pad/pad_r2_pressed.png)"></button>
+    <button type="button" class="pad-button" data-button="5" aria-label="R1" style="--sx:0.85;--sy:0.09;--ss:46;--x:0.92;--y:0.23;--s:56;--px:0.87;--py:0.46;--ps:56;--image:url(pad/pad_r1.png);--held:url(pad/pad_r1_pressed.png)"></button>
+    <button type="button" class="pad-button" data-button="8" aria-label="Select" style="--sx:0.06;--sy:0.93;--ss:40;--x:0.45;--y:0.92;--s:48;--px:0.41;--py:0.94;--ps:48;--image:url(pad/pad_select.png);--held:url(pad/pad_select_pressed.png)"></button>
+    <button type="button" class="pad-button" data-button="9" aria-label="Start" style="--sx:0.94;--sy:0.93;--ss:40;--x:0.55;--y:0.92;--s:48;--px:0.57;--py:0.94;--ps:48;--image:url(pad/pad_start.png);--held:url(pad/pad_start_pressed.png)"></button>
+    <button type="button" class="pad-button" data-button="10" aria-label="L3" style="--sx:0.15;--sy:0.93;--ss:40;--x:0.18;--y:0.93;--s:42;--px:0.1;--py:0.94;--ps:44;--image:url(pad/pad_l3.png);--held:url(pad/pad_l3_pressed.png)"></button>
+    <button type="button" class="pad-button" data-button="11" aria-label="R3" style="--sx:0.85;--sy:0.93;--ss:40;--x:0.82;--y:0.93;--s:42;--px:0.9;--py:0.94;--ps:44;--image:url(pad/pad_r3.png);--held:url(pad/pad_r3_pressed.png)"></button>
   </div>
   <p class="join-keys" id="join-keys" hidden>Plug in a gamepad, or use the keyboard: arrows for the D-pad, W A S D and T F G H for the sticks, I J K L for △ □ ✕ ○, Q and E for L1 and R1, 1 and 3 for L2 and R2, Enter for Start, Backspace for Select.</p>
 </main>
