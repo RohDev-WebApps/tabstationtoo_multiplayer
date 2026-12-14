@@ -33,6 +33,7 @@ const elements = {
 	gapLabel: document.getElementById('join-gap-label'),
 	reset: document.getElementById('join-reset'),
 	done: document.getElementById('join-done'),
+	menu: document.getElementById('join-menu'),
 };
 // A phone or tablet with no mouse starts on the touch pad (join.html), anything else on the keyboard help.
 const TOUCH_ONLY = matchMedia('(pointer: coarse) and (hover: none)').matches;
@@ -50,8 +51,21 @@ const room = { handle: null, host: '', pad: null, lastSent: '', fast: null, seq:
 // The layout editor: on while editing, selected the control being sized, drag the control being moved.
 const editor = { on: false, selected: null, drag: null, layout: { controls: {} } };
 
-function say(text) {
+// keep: a problem the friend has to read stays; anything else fades after STATUS_MS.
+const STATUS_MS = 4000;
+let statusTimer = 0;
+function say(text, { keep = false } = {}) {
 	elements.status.textContent = text;
+	elements.status.classList.remove('faded');
+	clearTimeout(statusTimer);
+	if (!keep)
+		statusTimer = setTimeout(() => elements.status.classList.add('faded'), STATUS_MS);
+}
+
+// The bar, folded behind the menu button while the picture fills the screen (party.css).
+function openMenu(open) {
+	document.body.classList.toggle('join-menu-open', open);
+	elements.menu.setAttribute('aria-expanded', String(open));
 }
 
 function join(event) {
@@ -91,13 +105,13 @@ function join(event) {
 	});
 	handle.onPeerLeave(({ peerId }) => {
 		if (peerId === room.host)
-			say('Your friend closed the room.');
+			say('Your friend closed the room.', { keep: true });
 	});
 	handle.onError((error) => {
 		if (error.code === 'relay-failed')
-			say('The relays that introduce you to your friend cannot be reached. Check the connection.');
+			say('The relays that introduce you to your friend cannot be reached. Check the connection.', { keep: true });
 		else if (error.code === 'peer-connect-failed')
-			say('Your friend’s browser cannot be reached: one of the two networks blocks direct connections.');
+			say('Your friend’s browser cannot be reached: one of the two networks blocks direct connections.', { keep: true });
 	});
 	elements.form.hidden = true;
 	elements.bar.hidden = false;
@@ -105,7 +119,7 @@ function join(event) {
 	bindTouchPad();
 	loadLayout();
 	useTouchPad(TOUCH_ONLY && !connectedGamepad());
-	say('Joining…');
+	say('Joining…', { keep: true }); // until the seat message replaces it
 	requestAnimationFrame(pollPad);
 }
 
@@ -390,6 +404,13 @@ function bindTouchPad() {
 		});
 	}
 	bindEditor();
+	elements.menu.addEventListener('click', () => openMenu(!document.body.classList.contains('join-menu-open')));
+	elements.bar.addEventListener('click', (event) => event.target.closest('button') && openMenu(false));
+	// A touch anywhere else folds it again; capture, since the touch pad's controls keep their own touches.
+	document.addEventListener('pointerdown', (event) => {
+		if (!elements.menu.contains(event.target) && !elements.bar.contains(event.target))
+			openMenu(false);
+	}, true);
 	elements.controls.addEventListener('click', () => useTouchPad(elements.pad.hidden));
 	elements.full.addEventListener('click', toggleFullScreen);
 	elements.video.addEventListener('dblclick', () => document.fullscreenEnabled && toggleFullScreen());
@@ -469,7 +490,7 @@ document.addEventListener('visibilitychange', sendPad);
 window.addEventListener('pagehide', () => room.handle?.leave().catch(() => {}));
 
 if (!roomId) {
-	say('This link has no room in it. Ask your friend for the link again.');
+	say('This link has no room in it. Ask your friend for the link again.', { keep: true });
 } else {
 	elements.form.hidden = false;
 	try {

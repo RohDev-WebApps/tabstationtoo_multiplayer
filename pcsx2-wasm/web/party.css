@@ -128,17 +128,50 @@
   padding: 0;
 }
 
-:is(.join-touch, .join-full, .join-watch) .join-bar {
+/* The bar folds behind one button at the top centre, the one place no control sits in any layout. */
+.join-menu {
+  display: none;
+}
+
+:is(.join-touch, .join-full, .join-watch) .join-menu {
+  display: block;
   position: fixed;
-  top: max(8px, env(safe-area-inset-top));
-  right: max(8px, env(safe-area-inset-right));
-  z-index: 2;
-  opacity: 0.6;
+  top: max(6px, env(safe-area-inset-top));
+  left: 50%;
+  translate: -50% 0;
+  z-index: 3;
+  width: 44px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: rgb(18 17 16 / 0.6);
+  color: var(--ink-2, #ddd);
+  font-size: 20px;
+  line-height: 1;
+  opacity: 0.7;
+}
+
+:is(.join-touch, .join-full, .join-watch) .join-bar {
+  display: none;
+  position: fixed;
+  top: calc(max(6px, env(safe-area-inset-top)) + 34px);
+  left: 50%;
+  translate: -50% 0;
+  z-index: 3;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 6px;
+  border-radius: 8px;
+  background: rgb(18 17 16 / 0.9);
+}
+
+.join-menu-open:is(.join-touch, .join-full, .join-watch) .join-bar:not([hidden]) {
+  display: flex;
 }
 
 :is(.join-touch, .join-full, .join-watch) .join-bar .btn-quiet {
-  min-height: 32px;
-  background: rgb(18 17 16 / 0.6);
+  min-height: 36px;
 }
 
 :is(.join-touch, .join-full, .join-watch) .join-video {
@@ -153,10 +186,24 @@
 
 :is(.join-touch, .join-full, .join-watch) .join-status {
   position: fixed;
-  top: max(8px, env(safe-area-inset-top));
-  left: max(12px, env(safe-area-inset-left));
-  right: 200px; /* clear of the bar on the right */
+  top: calc(max(6px, env(safe-area-inset-top)) + 34px);
+  left: 50%;
+  translate: -50% 0;
   z-index: 2;
+  width: max-content;
+  max-width: 50vw;
+  margin: 0;
+  text-align: center;
+  pointer-events: none;
+}
+
+/* A message that is not a problem fades after a few seconds (join.js say), leaving the picture clear. */
+.join-status {
+  transition: opacity 0.6s;
+}
+
+.join-status.faded {
+  opacity: 0;
 }
 
 /* ---------------------------------------------------------------- the touch pad: PartyStation Too's controls */

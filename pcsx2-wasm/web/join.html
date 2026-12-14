@@ -32,6 +32,8 @@
   <p class="join-status" id="join-status" role="status" aria-live="polite"></p>
   <!-- After joining, on any device: switch between the touch pad and keyboard or gamepad, put the
        picture between the controls (Clear view, landscape), move the controls, and fill the screen. -->
+  <!-- While the picture fills the screen the bar folds behind this button, at the top centre, clear of the controls. -->
+  <button type="button" class="join-menu" id="join-menu" aria-label="Menu" aria-expanded="false" aria-controls="join-bar">⋯</button>
   <div class="join-bar" id="join-bar" hidden>
     <button type="button" class="btn-quiet" id="join-controls" aria-pressed="false">Touch pad</button>
     <button type="button" class="btn-quiet" id="join-clear" aria-pressed="false" hidden>Clear view</button>
